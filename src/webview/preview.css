@@ -1,0 +1,353 @@
+:root {
+  color-scheme: light dark;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 3rem;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.preview-header {
+  border-bottom: 1px solid
+    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+}
+
+.preview-header h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.revision-label,
+.preview-status {
+  color: var(--vscode-descriptionForeground);
+}
+
+.revision-label {
+  margin: 0.25rem 0 0;
+  font-size: 0.9em;
+}
+
+.preview-status {
+  min-height: 1.5em;
+  margin: 0.75rem 0 1.25rem;
+}
+
+.history-section,
+.github-section,
+.commit-section,
+.change-summary {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid
+    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
+  border-radius: 4px;
+}
+
+.history-section h2,
+.github-section h2,
+.commit-section h2,
+.change-summary h2 {
+  margin-top: 0;
+}
+
+.history-policy,
+.pane-metadata {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.history-list,
+.comment-list,
+.change-summary ol {
+  padding-inline-start: 1.5rem;
+}
+
+.history-list li,
+.comment-list li,
+.change-summary li {
+  margin: 0.35rem 0;
+}
+
+.history-list button {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.selected-revision {
+  margin: 0.75rem 0;
+  padding: 0.65rem;
+  white-space: pre-wrap;
+  border-inline-start: 3px solid var(--vscode-focusBorder, currentColor);
+  background: var(--vscode-textCodeBlock-background);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+button,
+select,
+textarea {
+  max-width: 100%;
+  color: var(--vscode-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid
+    var(--vscode-input-border, var(--vscode-panel-border, currentColor));
+  border-radius: 2px;
+  font: inherit;
+}
+
+button,
+select {
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-input-background));
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+button:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: 2px;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  margin: 0.35rem 0 0.75rem;
+  padding: 0.5rem;
+  resize: vertical;
+}
+
+.preview-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.revision-pane {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid
+    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
+  border-radius: 3px;
+}
+
+.revision-pane h3 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.rendered-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rendered-markdown img,
+.rendered-markdown video,
+.rendered-markdown iframe {
+  display: none;
+}
+
+.change-added,
+.change-deleted {
+  padding: 0.35rem 0.55rem;
+}
+
+.change-added {
+  border-inline-start: 4px dashed var(--vscode-gitDecoration-addedResourceForeground, currentColor);
+  background: var(--vscode-diffEditor-insertedTextBackground);
+}
+
+.change-deleted {
+  border-inline-start: 4px solid var(--vscode-gitDecoration-deletedResourceForeground, currentColor);
+  background: var(--vscode-diffEditor-removedTextBackground);
+}
+
+.change-deleted del {
+  text-decoration-thickness: 2px;
+}
+
+.error-state {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border: 2px solid var(--vscode-errorForeground, currentColor);
+  font-weight: 600;
+}
+
+.comment-card,
+.commit-preview {
+  padding: 0.75rem;
+  border: 1px solid
+    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
+  border-radius: 3px;
+}
+
+.comment-card h4 {
+  margin: 0 0 0.4rem;
+}
+
+.comment-body,
+.commit-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.anchor-anchored {
+  border-inline-start: 3px solid var(--vscode-testing-iconPassed, currentColor);
+  padding-inline-start: 0.5rem;
+}
+
+.anchor-approximate {
+  border-inline-start: 3px dashed var(--vscode-editorWarning-foreground, currentColor);
+  padding-inline-start: 0.5rem;
+}
+
+.anchor-unanchored {
+  border-inline-start: 3px dotted var(--vscode-descriptionForeground, currentColor);
+  padding-inline-start: 0.5rem;
+}
+
+.preview-content > :first-child {
+  margin-top: 0;
+}
+
+.preview-content pre,
+.preview-content blockquote,
+.preview-content table,
+.preview-content .preview-image-placeholder {
+  border: 1px solid
+    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
+}
+
+.preview-content pre,
+.preview-content blockquote {
+  padding: 0.8rem 1rem;
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background);
+}
+
+.preview-content pre {
+  overflow: auto;
+}
+
+.preview-content code {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.preview-content :not(pre) > code {
+  padding: 0.1em 0.3em;
+  background: var(--vscode-textCodeBlock-background);
+}
+
+.preview-content blockquote {
+  margin-inline: 0;
+  border-inline-start: 4px solid var(--vscode-textLink-foreground);
+}
+
+.preview-content a {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.preview-content a:hover {
+  color: var(--vscode-textLink-activeForeground);
+}
+
+.preview-content a:focus-visible,
+.preview-content button:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.preview-content table {
+  border-collapse: collapse;
+}
+
+.preview-content th,
+.preview-content td {
+  border: 1px solid
+    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
+  padding: 0.35rem 0.65rem;
+  text-align: start;
+}
+
+.preview-content th {
+  background: var(--vscode-editor-inactiveSelectionBackground);
+}
+
+.preview-image-placeholder {
+  display: inline-block;
+  padding: 0.15rem 0.4rem;
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
+
+@media (forced-colors: active) {
+  .preview-header,
+  .history-section,
+  .github-section,
+  .commit-section,
+  .change-summary,
+  .revision-pane,
+  .comment-card,
+  .commit-preview,
+  .preview-content pre,
+  .preview-content blockquote,
+  .preview-content table,
+  .preview-content th,
+  .preview-content td,
+  .preview-content .preview-image-placeholder {
+    border-color: CanvasText;
+  }
+
+  .preview-content a {
+    color: LinkText;
+  }
+
+  button,
+  select,
+  textarea,
+  .change-added,
+  .change-deleted,
+  .anchor-anchored,
+  .anchor-approximate,
+  .anchor-unanchored {
+    border-color: CanvasText;
+  }
+}

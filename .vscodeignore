@@ -1,0 +1,17 @@
+.git/**
+.gitignore
+.vscodeignore
+.github/**
+.vscode/**
+docs/**
+scripts/**
+src/**
+tests/**
+.test-build/**
+.vscode-test/**
+node_modules/**
+*.ts
+*.mjs
+tsconfig*.json
+eslint.config.mjs
+package-lock.json
