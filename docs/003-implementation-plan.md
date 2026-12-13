@@ -14,12 +14,33 @@ Workers report results to the coordinator rather than editing this central plan 
 
 ### Decision gates and safety
 
-Decisions confirmed by the user on 2026-12-12: read GitHub commit and pull-request review comments, and post new commit comments; commit only already-staged changes after confirmation without pushing; navigate adjacent displayed file-history entries, following renames where possible. Other details below remain open until resolved and validated.
+The product requirements were revised on 2026-12-13. These decisions supersede
+earlier preview UI guidance that showed GitHub comments, local commit controls,
+Previous/Next revision controls, or any content below the Markdown:
+
+1. The preview screen contains only a navigation bar, the rendered Markdown
+   comparison, and a right-side commit-message column.
+2. The right side is dedicated to commit messages.
+3. GitHub comments, local commit controls, and all other below-Markdown sections
+   are excluded from the preview screen.
+4. Navigation uses a **Primary commit** dropdown and a **Secondary commit**
+   dropdown.
+5. Both dropdowns and the resulting comparison are limited to commits on the
+   same current branch.
+
+Earlier 2026-12-12 decisions about GitHub and local commits remain historical
+repository work only; they do not authorize preview UI. No cross-branch or
+repository-wide fallback is allowed.
 
 1. Before relying on specific versions or a release boundary, choose and record supported VS Code and Node versions, Git version/platforms, desktop versus remote hosts, offline behavior and initial scope. Node used for development and CI must be compatible with the selected VS Code extension-host runtime. Validate the recommendations in the architecture rather than treating them as established support.
-2. Before history navigation is finalized, decide ordering and behavior for branches, merges, renames, missing blobs and boundaries, and how go-back affects the comparison.
-3. Before comment integration is finalized, decide supported comment types, repository/PR discovery, destination, authentication/provider and permissions, anchor handling and draft persistence. A PR review comment requires PR context; a commit ID is not a PR. Until decided, use mocks and label drafts unsent; do not invent posting behavior.
-4. Before Git commit UX is finalized, decide index/staging scope, unsaved-buffer handling, concurrent changes and hooks/signing. A Git commit is separate from posting a GitHub comment, pushing, packaging or publishing.
+2. Before history navigation is finalized, decide same-current-branch
+   ordering and behavior for merges, renames, missing blobs, roots and
+   detached HEAD. Previous/next and go-back are not part of the revised UI.
+3. Any comment integration retained outside the preview is a separate product
+   decision. It must not add comment UI, requests, or comment data to this
+   preview screen.
+4. Any local Git commit UX retained outside the preview is a separate product
+   decision. It must not add controls or content to this screen.
 5. Before release, decide publishing target and publisher identity, metadata, licensing and privacy disclosures, and document validated environments and any excluded scope. A reduced release requires an explicit product decision, not a silently omitted requested feature.
 
 Use temporary repositories, synthetic content, local test identities, local-only hooks and mocked remote services by default. Never use a real user's working tree, credentials or sensitive content as a fixture. No real external posts, pushes, marketplace publication or other external writes without explicit authorization for that operation and target. Remote-host support and real GitHub access require separately authorized validation on the selected platform.
@@ -103,7 +124,75 @@ Implement and document this npm script interface in the root `package.json`; use
 
 Use npm, TypeScript, esbuild, ESLint, `@vscode/test-electron`, `@vscode/vsce`, Node test facilities, `markdown-it`, `diff`, and Octokit as proposed in the architecture, with appropriate types and test dependencies. Validate compatibility, module formats and licenses. Unit tests must not import the runtime-only `vscode` module without an injected adapter or mock. Test compilation and the integration entry point must be compatible with the selected VS Code host; the webview bundle targets a browser, not Node. Package scripts and manifest `main` must match the generated paths, and packaged CSS/JS must resolve from the installed extension.
 
-## Phases and work packets
+## Revised preview implementation phases
+
+This numbered plan governs the updated product requirements. Each phase depends
+on the preceding phase unless stated otherwise and must produce automated or
+recorded manual evidence.
+
+1. **Resolve same-branch history.**
+   - **Depends on:** Phase 1 scaffold and current Git service.
+   - Resolve the repository, active Markdown path, current branch and immutable
+     branch tip.
+   - Build one bounded, ordered commit set for the file from that branch only.
+   - Define detached-HEAD and missing-path behavior.
+   - **Acceptance:** fixture tests prove that neither dropdown receives a
+     commit from another branch and that repository-wide fallback is absent.
+
+2. **Replace revision navigation with two dropdowns.**
+   - **Depends on:** phase 1 and the revised host/webview protocol.
+   - Remove previous/next, go-back and alternate revision-selection surfaces.
+   - Add semantic **Primary commit** and **Secondary commit** dropdown fields
+     backed by the same commit list.
+   - Validate selection membership before comparison and ignore stale branch or
+     revision responses.
+   - **Acceptance:** keyboard and protocol tests confirm labels, values,
+     defaults, boundary behavior, and exact selection propagation.
+
+3. **Enforce same-branch comparison.**
+   - **Depends on:** phases 1–2.
+   - Retrieve immutable blobs for only the selected revisions and render the
+     primary/secondary comparison.
+   - Reject missing, mismatched, stale, detached-HEAD, or cross-branch context.
+   - **Acceptance:** disposable-repository tests cover normal, merge, rename,
+     root, missing-file and sibling-branch cases without changing the working
+     tree.
+
+4. **Apply the three-region preview layout.**
+   - **Depends on:** phases 2–3.
+   - Keep the navigation bar, one rendered Markdown area, and right-side commit
+     messages as the only visible regions.
+   - Remove GitHub comment UI, local commit controls, and every section below
+     the Markdown from all loading, success, empty and error states.
+   - Preserve an honest responsive commit-message column at narrow widths.
+   - **Acceptance:** integration assertions inspect the rendered DOM and
+     screenshots verify that excluded controls and sections are absent.
+
+5. **Dedicate the right column to commit messages.**
+   - **Depends on:** phases 1 and 4.
+   - Associate primary and secondary identity with the corresponding messages.
+   - Remove comments, annotations, posting actions, inferred change descriptions
+     and unrelated data from the column.
+   - **Acceptance:** message rendering is correct for both selection directions,
+     long/multiline messages and Unicode; no comment or commit-control text or
+     markup is present.
+
+6. **Validate the complete focused workflow.**
+   - **Depends on:** phases 1–5 and the [local guide](004-local-testing-publishing.md).
+   - Run typecheck, lint, build, unit tests, extension-host tests and manual
+     desktop checks.
+   - Validate keyboard order, screen readers, themes, zoom, responsive layout,
+     branch changes, stale requests, errors and absent excluded UI.
+   - **Acceptance:** the preview satisfies every revised acceptance criterion;
+     exact commands, versions, test counts, exclusions and blockers are recorded
+     in the evidence log before release review.
+
+## Historical/general work packets
+
+The following packets preserve prior implementation and release planning. They
+do not override the revised preview phases above. Any packet involving a
+comment or local-commit UI is excluded from the target preview screen unless a
+new requirement explicitly restores it.
 
 Each packet is independently assignable once its stated dependencies and interfaces are ready. Each phase delivers a runnable, testable increment; use the commands above plus the specific checks listed. Record exact outcomes in the progress log.
 
@@ -126,24 +215,35 @@ Each packet is independently assignable once its stated dependencies and interfa
 
 ### Phase 3 — Local Git history and comparisons
 
-**Depends on:** Phase 2 and history decision gate. **Deliverables:** local file history, labeled adjacent comparisons and navigation with honest anchors.
+**Depends on:** Phase 2 and the same-branch history decision gate.
+**Deliverables:** current-branch file history, a selected primary/secondary
+comparison, and the two dropdowns with honest unavailable states.
 
 - **3.1 Git adapter and fixtures:** Use Git via `spawn` argument arrays without a shell in a verified repository, bound output and handle cancellation. Generate disposable repos with local identity, commits, branches, rename/delete, merge, unusual filenames and missing Git/error cases. **Accept:** tests verify safe arguments, no shell interpretation, cleanup, no network and distinct missing/not-repository/unavailable errors.
 - **3.2 History and blob reads:** Implement bounded history retrieval, author/commit metadata and immutable revision/path blob reads according to the agreed ordering/rename policy. **Accept:** fixture tests exercise initial commit, untracked/deleted paths, merge/rename and missing blobs; unavailable content is not represented as a successful empty blob.
 - **3.3 Diff and source association:** Produce old/new line hunks and retain side, revision and coordinates; render old deletions with strikethrough and non-color labels, with accessible fallback for complex Markdown. **Accept:** unit tests cover insert/delete/replace, duplicates, moved text, Unicode, newline variants and absent final newline; deleted lines are not falsely anchored to current lines.
-- **3.4 Navigation:** Wire selected history entry, previous/next and go-back under the adopted policy. **Accept:** integration tests assert labels, boundaries, disabled directions, transitions, stale-request handling and missing-data feedback; no operation changes the working tree.
+- **3.4 Navigation:** Use only the two commit dropdowns from the revised plan.
+  Previous/next and go-back controls are removed. **Accept:** integration tests
+  assert the same-branch option set, labels, selection changes, stale-request
+  handling and missing-data feedback; no operation changes the working tree.
 
-### Phase 4 — GitHub comment read and draft
+### Phase 4 — GitHub comment services outside the preview screen
 
-**Depends on:** Phase 2 protocol, Phase 3 revision context and comment decision gate. **Deliverables:** selected supported comment read flow and an honestly labeled draft UI; mocks are the default.
+**Revised constraint:** No comment read, draft, or display UI may appear in the
+preview. Any service-level work is outside the current preview screen unless a
+later product decision approves another surface.
 
 - **4.1 Provider and discovery:** Implement the selected remote/context resolution and authentication adapter behind injectable interfaces. Request only permissions required for the chosen operation; do not prompt until needed or expose tokens to webviews/logs. **Accept:** mock tests distinguish missing/ambiguous/unsupported remote, canceled sign-in and denied access; no data is sent to an unverified endpoint.
 - **4.2 Fetch and anchors:** Implement only the selected types and their required context, pagination, normalized metadata and original anchors. **Accept:** mocks cover multiple pages, partial results, offline/rate-limit/permission failures, outdated/non-line and ambiguous anchors; incomplete retrieval is not shown as empty or complete.
-- **4.3 Display and draft:** Present comment author, original context and accurate anchored/approximate/unanchored states; provide an unsent draft where appropriate. **Accept:** component/integration tests cover navigation, safe comment text and failure states; UI makes no unsupported persistence or posting claim. Authorized real-provider validation is a separate release check.
+- **4.3 Preview exclusion:** Remove or do not connect comment display and draft
+  components to the preview. **Accept:** comment data cannot appear in the
+  webview DOM or protocol view model for any preview state.
 
-### Phase 5 — Explicit write actions
+### Phase 5 — Explicit write actions outside the preview screen
 
-**Depends on:** Phases 3–4 and the relevant comment and commit decision gates. **Deliverables:** separate, explicitly confirmed actions and reliable feedback, constrained to approved scope.
+**Revised constraint:** Comment and local commit controls are not part of the
+preview screen. The following historical service requirements do not add
+preview controls.
 
 - **5.1 Remote comment action:** If remote posting is selected, show destination, context and body and require explicit action; otherwise implement only the agreed comment behavior and record the product decision. **Accept:** mocked success requires a confirmed API response; permission, stale-anchor and uncertain network outcomes are visible; uncertain outcomes are not automatically retried. Test that drafting and committing do not post.
 - **5.2 Local Git commit:** Implement the decided selection/staging and unsaved-buffer policy with a confirmation identifying repository, branch or detached HEAD, selected/staged changes and message. Recheck state before execution; do not silently stage, discard edits or push. **Accept:** disposable-repo tests assert the resulting commit ID and included changes, preserve unrelated edits, and cover empty message, changed index, unsaved buffers, hook/signing and Git failures. Report success only after Git confirms it; refresh history.
@@ -154,7 +254,12 @@ Each packet is independently assignable once its stated dependencies and interfa
 **Depends on:** Phases 1–5, explicit scope decisions and [local guide](004-local-testing-publishing.md). **Deliverables:** reproducible evidence, release metadata and an installable VSIX.
 
 - **6.1 Regression and host coverage:** Run all scripts from a clean checkout, then integration/UI/security and supported-platform matrix. Check workspace trust, cancellation/disposal, large histories/files, inaccessible resources and remote host behavior where claimed. **Accept:** exact versions, test counts, results and exclusions are recorded; untested hosts are not advertised as supported.
-- **6.2 Accessibility and end-to-end:** Test keyboard, focus, screen-reader announcements, zoom and themes, plus preview → history → comparison → navigation → comment flow → separately confirmed commit. **Accept:** observed results and assistive technology/environment are recorded; no color-only meaning or false precise anchor; failure paths and unsaved edits remain safe.
+- **6.2 Accessibility and end-to-end:** Test keyboard, focus, screen-reader
+  announcements, zoom and themes, plus preview → primary dropdown → secondary
+  dropdown → same-branch comparison → commit messages. **Accept:** observed
+  results and assistive technology/environment are recorded; no color-only
+  meaning; GitHub comments, local commit controls and below-Markdown sections
+  remain absent.
 - **6.3 Packaging and clean install:** Complete required manifest/README/license/changelog/privacy disclosures, audit dependency licenses and VSIX contents; run the local guide's complete test and packaging sequence, install into isolated VS Code profiles and verify assets/activation. **Accept:** evidence identifies the exact VSIX, version and supported editor/platform; local tests pass before packaging and publication; no unexpected secrets, test fixtures or development artifacts are included.
 - **6.4 Release gate:** Review decision gates, open defects, CI, authorized real-provider validation if needed, marketplace prerequisites and rollback plan. **Accept:** owner explicitly records go/no-go and unresolved risks. Publication remains a separate authorized operation; producing a VSIX is not publication.
 
@@ -178,6 +283,7 @@ The first entry records the original state; later entries supersede it. CI, real
 | --- | --- | --- | --- | --- | --- |
 | — | 1.1–6.4 / unassigned | not started | See each packet | None run | Resolve applicable decisions and assign ownership before work. |
 | 2026-12-12 | 1.1–1.3 / phase-one agent | in progress | Initial toolchain selection | Verification pending | Creating scaffold and local test infrastructure; CI execution and later phases not yet verified. |
+| 2026-12-13 | Revised phases 1–6 / implementation agent | automated complete; manual pending | Revised current-branch preview requirements | `npm run lint`, `npm run typecheck`, `npm run build`, 71 unit tests and 1 VS Code extension-host integration test passed. Added sibling-branch, detached-HEAD, stale-branch, two-dropdown, full-message and excluded-DOM/package assertions. | Manual keyboard, screen-reader, visual/theme, zoom and final desktop evidence remain before release review. |
 | 2026-12-12 | Product decisions / user | verified | None | User selected both GitHub comment types for reading, commit comments for posting, staged-only commits, and adjacent file history with rename following. | Resolve remaining environment and detailed behavior decisions during implementation. |
 | 2026-12-12 | 1.1–1.3 / phase-one agent | in progress | Toolchain selection | Agent reports Windows Node v25.8.2, npm 11.11.1, Git 2.41.0; `npm ci`, typecheck, lint, build and `npm test` passed (2 unit passes, 4 TODO, 1 VS Code smoke). Failure/zero-test checks exited 1; temporary VSIX packaged successfully. | CI not run; verify reported results independently before marking phase verified. VS Code engine ^1.150.0 and publisher ID are provisional. |
 | 2026-12-12 | 2.1–2.4 / preview agent; 3.1–3.3 / Git agent; 4.1–4.2 / GitHub agent | in progress | Phase 1 scaffold; approved product decisions | No component verification yet. | Independent components assigned exclusive files; integration and later decision gates remain outstanding. |

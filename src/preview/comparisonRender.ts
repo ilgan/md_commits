@@ -36,7 +36,7 @@ function comparisonRow(html: string, primary?: MarkdownBlock): string {
   const range = primary
     ? ` data-primary-start="${primary.startLine}" data-primary-end="${primary.endLine}"`
     : '';
-  return `<div class="comparison-row"${range}><div class="comparison-row-content">${html}</div><div class="comparison-row-notes"></div></div>`;
+  return `<div class="comparison-row"${range}>${html}</div>`;
 }
 
 function marked(kind: 'primary' | 'secondary', text: string): string {

@@ -181,7 +181,7 @@ async function withRepo(
   }
 }
 
-test('previews working content and navigates adjacent first-parent revisions honestly', async () => {
+test('defaults to a selected pair from the current branch and preserves source truth', async () => {
   await withRepo(async (repo) => {
     repo.write('doc.md', '# First\n\nremove this\nkeep\n');
     const first = repo.commit('first revision');
@@ -191,17 +191,19 @@ test('previews working content and navigates adjacent first-parent revisions hon
     await session.initialize();
 
     let view = await session.view();
-    assert.equal(view.mode, 'working');
-    assert.match(view.panes[0].html, /Uncommitted working content/);
+    assert.equal(view.mode, 'comparison');
+    assert.match(view.panes[0].html, /remove this/);
+    assert.doesNotMatch(view.panes[0].html, /Uncommitted working content/);
     session.updateWorkingText('# Live working edit\n');
     view = await session.view();
-    assert.match(view.panes[0].html, /Live working edit/);
+    assert.doesNotMatch(view.panes[0].html, /Live working edit/);
     assert.equal(view.selectedRevision, second);
     assert.equal(view.history[0].author, 'Fixture Author');
     assert.equal(view.history[0].subject, 'second revision');
     assert.equal(view.historyHasMore, false);
 
     assert.equal(session.compareWithNewer(), false);
+    assert.equal(session.selectComparison(0), false);
     assert.equal(session.compareWithOlder(), true);
     view = await session.view();
     assert.equal(view.selectedIndex, 0);
@@ -248,11 +250,6 @@ test('previews working content and navigates adjacent first-parent revisions hon
     assert.equal(view.selectedRevision, second);
     assert.equal(session.showSelectedRevision(), true);
     assert.equal((await session.view()).mode, 'revision');
-    session.updateWorkingText('# Updated while viewing history\n');
-    session.showWorkingTree();
-    view = await session.view();
-    assert.equal(view.mode, 'working');
-    assert.match(view.panes[0].html, /Updated while viewing history/);
   });
 });
 
@@ -313,6 +310,20 @@ test('defaults to HEAD and navigates secondary revisions without changing primar
     assert.match(view.panes[0].html, /comparison-secondary[^>]*>.*revised/);
     assert.match(view.panes[0].html, /comparison-primary[^>]*>.*original/);
     assert.equal(session.navigateComparison('newer'), false);
+  });
+});
+
+test('invalidates an open comparison when the current branch changes', async () => {
+  await withRepo(async (repo) => {
+    repo.write('doc.md', 'initial\n');
+    repo.commit('initial');
+    const session = await makeSession(repo, 'working\n');
+    await session.initialize();
+    assert.equal((await session.view()).historyError, undefined);
+    repo.git('checkout', '--quiet', '-b', 'other');
+    const stale = await session.view();
+    assert.match(stale.historyError ?? '', /branch changed/i);
+    assert.deepEqual(stale.panes, []);
   });
 });
 

@@ -61,95 +61,26 @@ function createPanelHtml(
 </head>
 <body data-request-id="${escapeHtml(context.requestId)}" data-document-uri="${escapeHtml(context.documentUri)}" data-revision="${escapeHtml(context.revision)}">
   <header class="preview-header">
-    <h1>${escapeHtml(title)}</h1>
-    <p id="revision-label" class="revision-label">Working-tree snapshot</p>
-    <div class="toolbar" aria-label="Secondary revision navigation">
-      <button id="older-button" type="button">← Previous</button>
-      <button id="newer-button" type="button">Next →</button>
-      <button id="compare-button" type="button">Compare selected revisions</button>
-      <button id="revision-button" type="button">Preview primary</button>
-      <button id="working-button" type="button">Working tree</button>
-    </div>
-    <div id="comparison-revisions" class="comparison-revisions" aria-label="Selected commits"></div>
-    <label for="comparison-select">Secondary revision</label>
-    <select id="comparison-select"></select>
+    <h1 class="screen-reader-only">${escapeHtml(title)}</h1>
+    <nav class="commit-navigation" aria-label="Commit comparison navigation">
+      <div class="commit-field">
+        <label for="primary-select">Primary commit</label>
+        <select id="primary-select"></select>
+      </div>
+      <div class="commit-field">
+        <label for="secondary-select">Secondary commit</label>
+        <select id="secondary-select"></select>
+      </div>
+    </nav>
+    <p id="preview-status" class="preview-status" role="status" aria-live="polite">Loading current-branch commits…</p>
   </header>
-  <p id="preview-status" class="preview-status" role="status" aria-live="polite">Loading preview…</p>
-  <main>
+  <main class="comparison-layout">
     <section id="content-error" class="error-state" role="alert" hidden></section>
-    <div class="comparison-layout">
-      <div id="preview-intro" class="preview-intro"></div>
-      <section id="preview-panes" class="preview-panes" aria-label="Markdown revision preview"></section>
-      <aside class="comparison-sidebar" aria-labelledby="annotations-heading">
-        <h2 id="annotations-heading">Comments and commit messages</h2>
-        <div id="annotation-summary"></div>
-        <div id="unplaced-comments"></div>
-      </aside>
-    </div>
-    <details class="history-section">
-      <summary id="history-heading">Choose primary revision from Git history</summary>
-      <p class="history-policy">Select the primary revision below. History follows the current branch's first-parent file history; renames use Git heuristics. Other merge-side history and entries beyond the displayed limit may be omitted.</p>
-      <p id="history-status" role="status"></p>
-      <ol id="history-list" class="history-list"></ol>
-      <div id="selected-revision" class="selected-revision"></div>
-      <p>In the comparison, <ins class="comparison-primary">green and underlined</ins> is primary-only text; <del class="comparison-secondary">red and struck through</del> is secondary-only text. Unchanged text is unmarked.</p>
-    </details>
-    <section aria-labelledby="github-heading" class="github-section">
-      <h2 id="github-heading">GitHub comments</h2>
-      <p>Read commit comments and discover associated pull requests. Review comments are read only after selecting an associated pull request.</p>
-      <label for="github-access">Repository access</label>
-      <select id="github-access">
-        <option value="public">Public repositories (least privilege)</option>
-        <option value="private">Private repositories (broad repo scope)</option>
-      </select>
-      <p>Private access requests GitHub's broad <code>repo</code> scope, which can read and write private repositories in your account. Selecting this does not authorize access; a separate VS Code confirmation is required.</p>
-      <div class="toolbar">
-        <button id="load-comments-button" type="button">Load comments for selected commit</button>
-        <button id="authorize-read-button" type="button" hidden>Sign in for GitHub read access</button>
-      </div>
-      <p id="github-target" class="github-target" hidden></p>
-      <p id="github-status" role="status" aria-live="polite"></p>
-      <h3>Commit comments</h3>
-      <ol id="commit-comments" class="comment-list"></ol>
-      <div class="toolbar">
-        <label for="pull-request-select">Associated pull request</label>
-        <select id="pull-request-select"></select>
-        <button id="load-review-button" type="button">Load review comments</button>
-      </div>
-      <h3>Pull-request review comments</h3>
-      <ol id="review-comments" class="comment-list"></ol>
-      <div class="comment-compose" aria-labelledby="line-comment-heading">
-        <h3 id="line-comment-heading">File/line commit comment</h3>
-        <p>Resolve a positive line in the selected commit’s file against GitHub’s new-side provider diff. Unchanged, binary, merge, unsupported, or incomplete diffs cannot be anchored.</p>
-        <p id="selected-file-path" class="pane-metadata"></p>
-        <label for="line-comment-line">Source line in selected revision</label>
-        <input id="line-comment-line" type="number" min="1" step="1" inputmode="numeric">
-        <button id="resolve-line-comment-button" type="button">Resolve selected file line</button>
-        <label for="line-comment-body">File/line comment body</label>
-        <textarea id="line-comment-body" rows="4" maxlength="10000"></textarea>
-        <p id="line-comment-status" role="status" aria-live="polite"></p>
-        <div id="line-comment-preview" class="line-comment-preview"></div>
-      </div>
-      <div class="comment-compose">
-        <p>Posting creates a commit-wide comment only; this preview cannot attach it to a file or row. No source line is sent as a diff position.</p>
-        <label for="comment-body">New commit-wide comment (not saved until you confirm)</label>
-        <textarea id="comment-body" rows="4" maxlength="10000"></textarea>
-        <div class="toolbar">
-          <button id="post-comment-button" type="button">Review and post commit comment</button>
-          <button id="authorize-write-button" type="button" hidden>Sign in for GitHub write access</button>
-        </div>
-      </div>
-    </section>
-    <section aria-labelledby="commit-heading" class="commit-section">
-      <h2 id="commit-heading">Local Git commit</h2>
-      <p>Only already-staged changes can be committed. Unsaved buffers, configured hooks, and in-progress Git operations are refused. This action never pushes or posts a comment.</p>
-      <label for="commit-message">Commit message</label>
-      <textarea id="commit-message" rows="3" maxlength="65536"></textarea>
-      <div class="toolbar">
-        <button id="prepare-commit-button" type="button">Review staged changes</button>
-      </div>
-      <div id="commit-preview" class="commit-preview" hidden></div>
-    </section>
+    <section id="preview-panes" class="preview-panes" aria-label="Markdown revision comparison"></section>
+    <aside class="comparison-sidebar" aria-labelledby="commit-messages-heading">
+      <h2 id="commit-messages-heading">Commit messages</h2>
+      <div id="commit-messages"></div>
+    </aside>
   </main>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

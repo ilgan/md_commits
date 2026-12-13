@@ -254,7 +254,8 @@ function isHistoryItem(value: unknown): boolean {
     isNonEmptyString(value.path, 4096) &&
     isString(value.author, 1024) &&
     isString(value.authoredAt, 128) &&
-    isString(value.subject, 4096)
+    isString(value.subject, 4096) &&
+    isString(value.message, 65_536)
   );
 }
 
@@ -406,6 +407,7 @@ function isSessionView(value: unknown): value is PreviewSessionView {
   if (
     !isRecord(value) ||
     !['working', 'revision', 'comparison'].includes(String(value.mode)) ||
+    (value.branch !== null && !isNonEmptyString(value.branch, 1024)) ||
     typeof value.canCommit !== 'boolean' ||
     typeof value.canUseGitHub !== 'boolean' ||
     !Array.isArray(value.history) ||

@@ -26,6 +26,7 @@ export interface FileRevision {
   email: string;
   authoredAt: string;
   subject: string;
+  message?: string;
 }
 
 export interface FileHistory {
@@ -109,8 +110,14 @@ export class GitService {
       throw new GitServiceError('invalid-argument', 'History limit must be between 1 and 100.');
     }
 
+    const state = await this.headState(signal);
+    if (state.head === null) return { entries: [], hasMore: false };
+    if (state.branch === null) {
+      throw new GitServiceError('unsafe-state', 'Comparison requires a current branch; detached HEAD is not supported.');
+    }
     const logResult = await this.result(['--literal-pathspecs', 'log', '--first-parent', '--follow',
-      `-n${limit + 1}`, '--format=%H%x00%an%x00%ae%x00%aI%x00%s%x00', '--', initialPath], signal);
+      `-n${limit + 1}`, `--format=%H%x00%an%x00%ae%x00%aI%x00%s%x00%B%x00`,
+      state.head, '--', initialPath], signal);
     if (logResult.status !== 0) {
       if (!(await this.headState(signal)).head) return { entries: [], hasMore: false };
       throw new GitServiceError('git-failed', 'Cannot retrieve file history.');
@@ -118,14 +125,14 @@ export class GitService {
     const tokens = logResult.stdout.toString('utf8').split('\0');
     const entries: FileRevision[] = [];
     let currentPath = initialPath;
-    for (let i = 0; i + 4 < tokens.length; i += 5) {
+    for (let i = 0; i + 5 < tokens.length; i += 6) {
       const revision = tokens[i].replace(/^\n/, '');
       if (!HASH.test(revision)) {
         throw new GitServiceError('unavailable', 'Git returned an invalid history record.');
       }
       if (entries.length === limit) return { entries, hasMore: true };
       entries.push({ revision, path: currentPath, author: tokens[i + 1], email: tokens[i + 2],
-        authoredAt: tokens[i + 3], subject: tokens[i + 4] });
+        authoredAt: tokens[i + 3], subject: tokens[i + 4], message: tokens[i + 5].trimEnd() });
       const diff = await this.git(['diff-tree', '--root', '--first-parent', '-r', '-M',
         '--no-commit-id', '--name-status', '-z', revision], signal);
       for (const change of parseChanges(diff)) {
@@ -140,15 +147,27 @@ export class GitService {
 
   async getCurrentRevision(filePath: string, signal?: AbortSignal): Promise<FileRevision> {
     const currentPath = checkedPath(filePath);
+    const state = await this.headState(signal);
+    if (state.branch === null || state.head === null) {
+      throw new GitServiceError('unsafe-state', 'Comparison requires a current branch; detached HEAD is not supported.');
+    }
     const output = await this.git(
-      ['log', '-1', '--format=%H%x00%an%x00%ae%x00%aI%x00%s%x00', 'HEAD'],
+      ['log', '-1', '--format=%H%x00%an%x00%ae%x00%aI%x00%s%x00%B%x00', state.head],
       signal,
     );
-    const [revision, author, email, authoredAt, subject] = output.toString('utf8').split('\0');
+    const [revision, author, email, authoredAt, subject, message] = output.toString('utf8').split('\0');
     if (!HASH.test(revision) || subject === undefined) {
       throw new GitServiceError('unavailable', 'Git returned an invalid HEAD record.');
     }
-    return { revision, path: currentPath, author, email, authoredAt, subject };
+    return { revision, path: currentPath, author, email, authoredAt, subject, message: message.trimEnd() };
+  }
+
+  async getCurrentBranchState(signal?: AbortSignal): Promise<{ branch: string; head: string }> {
+    const state = await this.headState(signal);
+    if (state.branch === null || state.head === null) {
+      throw new GitServiceError('unsafe-state', 'Comparison requires a current branch; detached HEAD is not supported.');
+    }
+    return { branch: state.branch, head: state.head };
   }
 
   /** Return configured remote URLs for trusted-host discovery without invoking a shell. */

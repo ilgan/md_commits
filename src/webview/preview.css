@@ -13,126 +13,39 @@
 body {
   max-width: 1400px;
   margin: 0 auto;
-  padding: 1.25rem 1.5rem 3rem;
-  color: var(--vscode-foreground);
+  padding: 1rem 1.25rem 2rem;
   background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .preview-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.75rem 0;
   border-bottom: 1px solid
     var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
-  margin-bottom: 1rem;
-  padding-bottom: 0.75rem;
+  background: var(--vscode-editor-background);
 }
 
-.preview-header h1 {
-  margin: 0;
-  font-size: 1.35rem;
-  font-weight: 600;
-}
-
-.revision-label,
-.preview-status {
-  color: var(--vscode-descriptionForeground);
-}
-
-.revision-label {
-  margin: 0.25rem 0 0;
-  font-size: 0.9em;
-}
-
-.comparison-revisions {
+.commit-navigation {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
 }
 
-.revision-card {
-  border-inline-start: 3px solid var(--vscode-focusBorder, currentColor);
-  padding: 0.35rem 0.65rem;
-  background: var(--vscode-textCodeBlock-background);
-}
-
-.revision-card p {
-  margin: 0.2rem 0 0;
-  overflow-wrap: anywhere;
-}
-
-.preview-status {
-  min-height: 1.5em;
-  margin: 0.75rem 0 1.25rem;
-}
-
-.history-section,
-.github-section,
-.commit-section,
-.change-summary {
-  margin: 1.5rem 0;
-  padding: 1rem;
-  border: 1px solid
-    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
-  border-radius: 4px;
-}
-
-.history-section h2,
-.github-section h2,
-.commit-section h2,
-.change-summary h2 {
-  margin-top: 0;
-}
-
-.history-section summary {
-  cursor: pointer;
+.commit-field label {
+  display: block;
+  margin-bottom: 0.25rem;
   font-weight: 600;
 }
 
-.history-policy,
-.pane-metadata {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
-}
-
-.history-list,
-.comment-list,
-.change-summary ol {
-  padding-inline-start: 1.5rem;
-}
-
-.history-list li,
-.comment-list li,
-.change-summary li {
-  margin: 0.35rem 0;
-}
-
-.history-list button {
+select {
   width: 100%;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-
-.selected-revision {
-  margin: 0.75rem 0;
-  padding: 0.65rem;
-  white-space: pre-wrap;
-  border-inline-start: 3px solid var(--vscode-focusBorder, currentColor);
-  background: var(--vscode-textCodeBlock-background);
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
-}
-
-button,
-select,
-textarea {
-  max-width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
   color: var(--vscode-foreground);
   background: var(--vscode-input-background);
   border: 1px solid
@@ -141,109 +54,64 @@ textarea {
   font: inherit;
 }
 
-button,
-select {
-  min-height: 2rem;
-  padding: 0.25rem 0.6rem;
-}
-
-button {
-  cursor: pointer;
-}
-
-button:hover:not(:disabled) {
-  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-input-background));
-}
-
-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.65;
-}
-
-button:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+select:focus-visible {
   outline: 2px solid var(--vscode-focusBorder, currentColor);
   outline-offset: 2px;
 }
 
-textarea {
-  display: block;
-  width: 100%;
-  margin: 0.35rem 0 0.75rem;
-  padding: 0.5rem;
-  resize: vertical;
+.preview-status {
+  min-height: 1.5em;
+  margin: 0.5rem 0 0;
+  color: var(--vscode-descriptionForeground);
 }
 
-.preview-panes {
+.comparison-layout {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 27%);
   gap: 1rem;
   align-items: start;
 }
 
-.comparison-layout {
-  --notes-width: minmax(13rem, 27%);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--notes-width);
-  gap: 0 1rem;
-}
-
-.comparison-layout > .preview-panes {
+.error-state {
   grid-column: 1 / -1;
-  grid-row: 2;
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  border: 2px solid var(--vscode-errorForeground, currentColor);
+  font-weight: 600;
 }
 
-.preview-intro {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.preview-intro h3 {
-  margin-top: 0;
-  overflow-wrap: anywhere;
+.preview-panes {
+  min-width: 0;
 }
 
 .comparison-sidebar {
-  grid-column: 2;
-  grid-row: 1;
-  border-inline-start: 1px solid var(--vscode-panel-border, currentColor);
-  padding: 0 0 0.5rem 0.75rem;
   min-width: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid
+    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
 }
 
-.comparison-sidebar h2 {
-  font-size: 1rem;
+.comparison-sidebar h2,
+.commit-message h3 {
   margin-top: 0;
 }
 
-.comparison-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--notes-width);
-  gap: 1rem;
+.commit-message {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--vscode-panel-border, currentColor);
 }
 
-.comparison-row-content,
-.comparison-row-notes {
-  min-width: 0;
+.pane-metadata {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
 }
 
-.comparison-row-notes {
-  border-inline-start: 1px solid var(--vscode-panel-border, currentColor);
-  padding-inline-start: 0.75rem;
-}
-
-.comparison-row-notes .comment-card,
-.comparison-sidebar .comment-card {
-  margin-bottom: 0.6rem;
-}
-
-.revision-pane {
-  min-width: 0;
-  padding: 0.75rem;
-  border: 1px solid
-    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
-  border-radius: 3px;
+.commit-message-body {
+  margin-bottom: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
 }
 
 .rendered-markdown {
@@ -284,11 +152,6 @@ textarea {
   padding-inline-start: 0.6rem;
 }
 
-.preview-content .comparison-block a,
-.preview-content .comparison-block code {
-  color: inherit;
-}
-
 .screen-reader-only {
   position: absolute;
   width: 1px;
@@ -299,46 +162,6 @@ textarea {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
-}
-
-.error-state {
-  margin: 1rem 0;
-  padding: 0.75rem;
-  border: 2px solid var(--vscode-errorForeground, currentColor);
-  font-weight: 600;
-}
-
-.comment-card,
-.commit-preview {
-  padding: 0.75rem;
-  border: 1px solid
-    var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
-  border-radius: 3px;
-}
-
-.comment-card h4 {
-  margin: 0 0 0.4rem;
-}
-
-.comment-body,
-.commit-preview pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.anchor-anchored {
-  border-inline-start: 3px solid var(--vscode-testing-iconPassed, currentColor);
-  padding-inline-start: 0.5rem;
-}
-
-.anchor-approximate {
-  border-inline-start: 3px dashed var(--vscode-editorWarning-foreground, currentColor);
-  padding-inline-start: 0.5rem;
-}
-
-.anchor-unanchored {
-  border-inline-start: 3px dotted var(--vscode-descriptionForeground, currentColor);
-  padding-inline-start: 0.5rem;
 }
 
 .preview-content > :first-child {
@@ -384,16 +207,6 @@ textarea {
   text-underline-offset: 0.15em;
 }
 
-.preview-content a:hover {
-  color: var(--vscode-textLink-activeForeground);
-}
-
-.preview-content a:focus-visible,
-.preview-content button:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder);
-  outline-offset: 2px;
-}
-
 .preview-content table {
   border-collapse: collapse;
 }
@@ -417,55 +230,21 @@ textarea {
   font-style: italic;
 }
 
-@media (max-width: 650px) {
-  .comparison-layout,
-  .comparison-row {
-    display: block;
+@media (max-width: 700px) {
+  .commit-navigation,
+  .comparison-layout {
+    grid-template-columns: 1fr;
   }
 
-  .comparison-sidebar,
-  .comparison-row-notes:not(:empty) {
-    margin-top: 0.75rem;
-  }
-
-  .comparison-row-notes:empty {
-    display: none;
+  .comparison-sidebar {
+    padding: 1rem 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid
+      var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor));
   }
 }
 
 @media (forced-colors: active) {
-  .preview-header,
-  .history-section,
-  .github-section,
-  .commit-section,
-  .change-summary,
-  .revision-pane,
-  .comment-card,
-  .commit-preview,
-  .preview-content pre,
-  .preview-content blockquote,
-  .preview-content table,
-  .preview-content th,
-  .preview-content td,
-  .preview-content .preview-image-placeholder {
-    border-color: CanvasText;
-  }
-
-  .preview-content a {
-    color: LinkText;
-  }
-
-  button,
-  select,
-  textarea,
-  .comparison-primary,
-  .comparison-secondary,
-  .anchor-anchored,
-  .anchor-approximate,
-  .anchor-unanchored {
-    border-color: CanvasText;
-  }
-
   .comparison-primary,
   .comparison-secondary {
     color: CanvasText;

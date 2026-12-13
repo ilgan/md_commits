@@ -49,6 +49,21 @@ suite('extension preview lifecycle', () => {
       const assets = path.join(extension.extensionPath, 'dist');
       await access(path.join(assets, 'webview.js'));
       await access(path.join(assets, 'preview.css'));
+      const bundledHost = await readFile(
+        path.join(assets, 'extension.js'),
+        'utf8',
+      );
+      const bundledWebview = await readFile(
+        path.join(assets, 'webview.js'),
+        'utf8',
+      );
+      assert.match(bundledHost, /id="primary-select"/);
+      assert.match(bundledHost, /id="secondary-select"/);
+      assert.match(bundledHost, /id="commit-messages"/);
+      assert.doesNotMatch(bundledHost, /id="github-heading"/);
+      assert.doesNotMatch(bundledHost, /id="commit-heading"/);
+      assert.doesNotMatch(bundledWebview, /load-comments-button/);
+      assert.doesNotMatch(bundledWebview, /prepare-commit-button/);
 
       const sourcePath = path.join(
         extension.extensionPath,

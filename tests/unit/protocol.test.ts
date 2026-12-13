@@ -19,6 +19,7 @@ const envelope: RequestEnvelope = {
 function panelState() {
   return {
     mode: 'working',
+    branch: 'main',
     canCommit: true,
     canUseGitHub: true,
     history: [],

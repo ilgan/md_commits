@@ -59,6 +59,33 @@ test('lists configured remote URLs without requiring a configured remote', async
   });
 });
 
+test('history is restricted to the current branch and detached HEAD is explicit', async () => {
+  await fixture(async (repo, service) => {
+    repo.write('doc.md', 'root\n');
+    const root = repo.commit('root');
+    const main = repo.git('symbolic-ref', '--short', 'HEAD');
+    repo.git('checkout', '--quiet', '-b', 'sibling');
+    repo.write('doc.md', 'sibling\n');
+    const sibling = repo.commit('sibling commit');
+    repo.git('checkout', '--quiet', main);
+    repo.write('doc.md', 'main\n');
+    const current = repo.commit('main commit\n\nBody Ω');
+
+    const history = await service.getFileHistory('doc.md');
+    assert.deepEqual(history.entries.map((entry) => entry.revision), [current, root]);
+    assert.equal(history.entries.some((entry) => entry.revision === sibling), false);
+    assert.equal(history.entries[0].message, 'main commit\n\nBody Ω');
+    assert.deepEqual(await service.getCurrentBranchState(), {
+      branch: main,
+      head: current,
+    });
+
+    repo.git('checkout', '--quiet', '--detach', current);
+    await assert.rejects(service.getFileHistory('doc.md'), code('unsafe-state'));
+    await assert.rejects(service.getCurrentBranchState(), code('unsafe-state'));
+  });
+});
+
 test('missing Git, invalid repository and cancellation are distinct', async () => {
   await fixture(async (repo, service) => {
     await assert.rejects(GitService.open(repo.root, { gitExecutable: 'git-does-not-exist-73' }), code('missing-git'));

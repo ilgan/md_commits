@@ -182,6 +182,6 @@ test('marks primary block ranges after insertions and leaves secondary-only bloc
   assert.match(rows[1], /data-primary-start="3" data-primary-end="3"/);
   assert.match(rows[2], /data-primary-start="5" data-primary-end="5"/);
   const deleted = renderComparison('gone\n\nkept\n', 'kept\n');
-  assert.match(deleted, /<div class="comparison-row"><div class="comparison-row-content"><div class="comparison-block comparison-secondary"/);
+  assert.match(deleted, /<div class="comparison-row"><div class="comparison-block comparison-secondary"/);
   assert.match(deleted, /data-primary-start="1" data-primary-end="1"/);
 });

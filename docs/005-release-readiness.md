@@ -46,8 +46,10 @@ From a clean checkout:
 5. Inspect the isolated installation logs for activation errors.
 6. Repeat clean installation for every desktop platform/version that will be
    advertised.
-7. Perform a manual synthetic-fixture workflow: preview, history, both comparison
-   directions, navigation, GitHub mock flow, and confirmed local commit.
+7. Perform a manual synthetic-fixture workflow: preview, current-branch commit
+   selection in both dropdowns, both comparison directions, same-branch branch
+   switching, commit-message column, responsive layout, and the absence of
+   GitHub comments, local commit controls, and below-Markdown sections.
 8. Obtain separately authorized real GitHub.com compatibility evidence if the
    release requires live provider validation. Never use default test fixtures
    for real writes.
@@ -58,6 +60,14 @@ From a clean checkout:
 
 - [ ] Keyboard-only operation, focus order, status announcements, screen-reader
   behavior, zoom, light/dark/high-contrast themes.
+- [ ] The preview contains only navigation, rendered comparison, and the
+  right-side commit-message column.
+- [ ] Navigation has one primary and one secondary commit dropdown; no
+  Previous/Next or go-back control is present.
+- [ ] Both dropdowns and comparisons are restricted to commits on the same
+  current branch, including after branch changes.
+- [ ] GitHub comments, local commit controls, and all other below-Markdown
+  content are absent in every UI state and responsive width.
 - [ ] Large history/file cancellation and failure UX.
 - [ ] Manual desktop clean-install activation and webview interaction on every
   claimed OS and VS Code version.
@@ -86,8 +96,9 @@ These are deliberately not inferred:
 - [ ] Support and maintenance commitment for the published extension.
 - [ ] Exact supported VS Code desktop OS/version matrix.
 - [ ] GitHub Enterprise implementation and validation, if Enterprise remains in
-  release scope. Current GitHub code accepts `github.com` only, so no package,
-  README, or listing may claim Enterprise support.
+  release scope outside the preview screen. Current GitHub code accepts
+  `github.com` only, so no package, README, or listing may claim Enterprise
+  support.
 - [ ] Real-provider/platform/accessibility evidence for all claims.
 
 Until every applicable blocker is resolved, the release decision is **no-go**.

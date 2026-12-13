@@ -1,63 +1,93 @@
-# Inline revision comparison
+# Same-branch inline revision comparison
 
-## What changed
+## Purpose
 
-The comparison now displays one Markdown view instead of two revision panes and
-a separate line-change list. Text found only in the primary revision is green
-and underlined; text found only in the secondary revision is red and struck
-through. Text shared by both revisions is unmarked. The marks describe the
-selected sides, not chronological additions and deletions: swapping the primary
-and secondary revisions swaps their meanings.
+The preview compares the rendered Markdown for two selected commits in one
+view. The target screen contains only a navigation bar, the comparison, and a
+right-side commit-message column.
 
-## How to use it
+This document supersedes prior UI guidance that placed GitHub comments, comment
+drafts, local commit controls, Previous/Next navigation, or additional sections
+below the Markdown in the preview.
+
+## Navigation and selection
 
 1. Open a Markdown file in a trusted Git repository and run **Markdown History
    Preview: Open Preview**.
-2. The primary defaults to the current branch's HEAD commit at the time history
-   is loaded. The secondary defaults to the next displayed file-history entry.
-   The header identifies both selections, their authors, dates, subjects and
-   abbreviated IDs, and marks the loaded HEAD. The working-tree preview is
-   separate; selected commits are not a claim that it is already being compared.
-3. Use **Previous** and **Next** at the top to navigate the secondary while
-   keeping the primary, or select a secondary from the dropdown. Choose a new
-   primary by expanding Git history. Select **Compare selected revisions** to
-   show the selected pair.
-4. Use **Preview selected revision** or **Return to working tree** to leave
-   comparison mode. GitHub actions still target the primary revision.
+2. Resolve the repository's current branch.
+3. Populate both the **Primary commit** and **Secondary commit** dropdowns from
+   the same bounded history for that branch.
+4. Select one primary and one secondary commit and render the comparison.
+5. Read only the selected commit messages in the right-side column.
 
-History remains bounded to 100 entries and follows first-parent file history,
-with rename detection subject to Git's heuristics. HEAD is included even when
-that commit did not change the file; the remaining entries are file-history
-commits, not necessarily every commit on the branch. A missing file at either
-selected revision produces an error instead of a comparison.
+There is no cross-branch selector in this workflow. Dropdown options, defaults,
+and comparison requests must all be constrained to commits on the same current
+branch. If current-branch history cannot be determined safely, show an explicit
+unavailable state rather than fall back to repository-wide history.
 
-## Rendering and limits
+The selected values, not an implicit Previous/Next model, define the pair. The
+exact branch-history ordering and defaults remain implementation details to be
+validated; rename and merge behavior must preserve the current-branch
+constraint.
 
-- Text-only paragraphs, headings and structurally unchanged lists use word-level
-  inline marks. Complex Markdown, including formatting, changed list structures,
-  tables and code blocks, is
-  rendered as separate marked secondary and primary blocks rather than
-  guessing how to merge their structure. Reference links are resolved using
-  their own revision.
-- The view is a rendered Markdown comparison, not a raw-source diff.
-  Whitespace-only changes between blocks and unused reference definitions may
-  not be visible. No exact text selection is inferred for the mixed view; posting
-  line comments still requires explicit provider-diff resolution.
-- The right-hand column shows the selected commit subjects as commit-level
-  messages, not as descriptions of individual changes. After GitHub comments
-  are loaded, a comment appears next to a comparison block only when its
-  primary-side commit, path and complete line range match exactly one block.
-  This is a block-level indication, not an exact selection within the rendered
-  text. Replies, unmatched, outdated, secondary-side and unanchored comments
-  remain in the column without a claimed location. GitHub access still requires
-  the existing explicit read workflow.
-- Red and green marks also have strikethrough or underline, labels for screen
-  readers, and forced-colors support. Screen-reader and theme validation remain
-  manual release checks.
-- Existing comparison size and computation limits still apply. The source files
-  are not modified; working-tree content remains a separate preview.
+## Screen layout
 
-For local checks, compare revisions with additions, removals, replacements,
-renames, multiline text, links, lists and code, and repeat with the primary
-older than the secondary. Check keyboard navigation and light, dark and
-high-contrast themes. See [local testing](004-local-testing-publishing.md).
+- **Navigation bar:** only revision-selection and required loading/status
+  controls; includes the primary and secondary dropdown fields.
+- **Markdown area:** one rendered comparison using the selected pair.
+- **Right column:** selected commit messages only.
+
+GitHub comments, local staging/commit controls, comment drafts, line-change
+lists, footers, and every other section below the Markdown are removed from the
+preview screen. At narrow widths, the screen may responsively arrange the
+commit-message column, but it must remain a commit-message column and no hidden
+section may reintroduce excluded content.
+
+## Rendering
+
+- Text found only in the primary revision is identified with a primary label
+  and accessible visual treatment.
+- Text found only in the secondary revision is identified with a secondary
+  label and, for the existing presentation, red strikethrough.
+- Shared text is unmarked.
+- The marks describe the selected sides, not chronological addition/deletion
+  semantics. Swapping the dropdown values swaps the meanings.
+- Complex Markdown uses an honest block-level fallback rather than guessing how
+  to merge structures. The result remains a rendered comparison, not raw diff
+  output.
+
+A missing file at either selected commit, unavailable blob, unsupported
+comparison, or unsafe branch state produces an explicit error state.
+
+## Right-side commit-message column
+
+The column shows the selected primary and secondary commit messages with enough
+commit identity to associate each message with its dropdown selection. It must
+not contain:
+
+- GitHub comments or comment actions.
+- Local commit-message entry or commit controls.
+- Descriptions inferred for individual line changes.
+- Arbitrary annotation or below-Markdown content.
+
+## Constraints
+
+- Source files are not modified.
+- Comparison is limited to the same current branch.
+- No remote comment fetch, display, post, or local Git commit workflow belongs in
+  this preview screen.
+- Existing comparison size and rendering limits still apply.
+- Accessibility validation is required for labels, dropdowns, keyboard order,
+  screen readers, themes, and non-color version distinctions.
+
+## Acceptance criteria
+
+- Only the three approved screen regions are visible.
+- Both commit selections are dropdown fields in the navigation bar.
+- Both dropdowns contain only commits from the same current branch.
+- No cross-branch comparison can be initiated.
+- The rendered view reflects the selected pair.
+- The right side contains only the corresponding commit messages.
+- GitHub comment and local commit UI is absent in loading, success, empty, error,
+  and responsive states.
+- No additional content appears below the Markdown comparison.

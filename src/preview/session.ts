@@ -81,6 +81,7 @@ export interface HistoryItemView {
   author: string;
   authoredAt: string;
   subject: string;
+  message: string;
 }
 
 export interface ContentPaneView extends RenderedMarkdown {
@@ -141,6 +142,7 @@ export interface GitHubPanelView {
 
 export interface PreviewSessionView {
   mode: 'working' | 'revision' | 'comparison';
+  branch: string | null;
   canCommit: boolean;
   canUseGitHub: boolean;
   history: HistoryItemView[];
@@ -277,6 +279,7 @@ function itemView(entry: FileRevision): HistoryItemView {
     author: entry.author,
     authoredAt: entry.authoredAt,
     subject: entry.subject,
+    message: entry.message ?? entry.subject,
   };
 }
 
@@ -355,6 +358,7 @@ export class PreviewSessionController {
   private comparisonIndex: number | null = null;
   private historyHasMore = false;
   private historyError: string | undefined;
+  private branchState: { branch: string; head: string } | undefined;
   private mode: PreviewSessionView['mode'] = 'working';
   private initialized?: Promise<void>;
   private readonly githubPromises = new Map<RepositoryAccess, Promise<{
@@ -445,6 +449,18 @@ export class PreviewSessionController {
 
   async view(): Promise<PreviewSessionView> {
     await this.initialize();
+    try {
+      if (this.branchState && this.options.git) {
+        const current = await this.options.git.getCurrentBranchState();
+        if (current.branch !== this.branchState.branch || current.head !== this.branchState.head) {
+          this.historyError = 'The current branch changed after this preview loaded. Reopen the preview to compare its current branch.';
+          return this.emptyStaleView();
+        }
+      }
+    } catch (error) {
+      this.historyError = gitErrorMessage(error);
+      return this.emptyStaleView();
+    }
     const generation = this.generation;
     const selectedIndex = this.selectedIndex;
     const selected = this.selectedEntry();
@@ -454,6 +470,7 @@ export class PreviewSessionController {
     const history = this.history.map(itemView);
     const view: PreviewSessionView = {
       mode: this.mode,
+      branch: this.branchState?.branch ?? null,
       canCommit: Boolean(this.options.git && this.workspaceTrusted()),
       canUseGitHub: Boolean(
         this.options.git &&
@@ -591,7 +608,14 @@ export class PreviewSessionController {
     }
 
     this.selectedIndex = index;
-    this.setDefaultComparison();
+    if (this.comparisonIndex === index) {
+      this.comparisonIndex = index + 1 < this.history.length ? index + 1 : index - 1;
+    }
+    if (this.comparisonIndex !== null &&
+        (this.comparisonIndex < 0 || this.comparisonIndex >= this.history.length)) {
+      this.comparisonIndex = null;
+    }
+    this.mode = this.comparisonIndex === null ? 'revision' : 'comparison';
     this.resetRevisionData();
     return true;
   }
@@ -1181,6 +1205,9 @@ export class PreviewSessionController {
     }
     try {
       const result = await this.options.git.getFileHistory(this.options.filePath, 100);
+      this.branchState = result.entries.length > 0
+        ? await this.options.git.getCurrentBranchState()
+        : undefined;
       const current = result.entries.length > 0
         ? await this.options.git.getCurrentRevision(this.options.filePath)
         : undefined;
@@ -1191,6 +1218,7 @@ export class PreviewSessionController {
       this.historyHasMore = result.hasMore || entries.length > 100;
       this.selectedIndex = result.entries.length > 0 ? 0 : null;
       this.comparisonIndex = this.history.length > 1 ? 1 : null;
+      this.setDefaultComparison();
       this.historyError = undefined;
     } catch (error) {
       this.historyError = gitErrorMessage(error);
@@ -1202,6 +1230,9 @@ export class PreviewSessionController {
       return;
     }
     const result = await this.options.git.getFileHistory(this.options.filePath, 100);
+    this.branchState = result.entries.length > 0
+      ? await this.options.git.getCurrentBranchState()
+      : undefined;
     const current = result.entries.length > 0
       ? await this.options.git.getCurrentRevision(this.options.filePath)
       : undefined;
@@ -1223,6 +1254,26 @@ export class PreviewSessionController {
 
   private selectedEntry(): FileRevision | undefined {
     return this.selectedIndex === null ? undefined : this.history[this.selectedIndex];
+  }
+
+  private emptyStaleView(): PreviewSessionView {
+    const selected = this.selectedEntry();
+    return {
+      mode: this.mode,
+      branch: this.branchState?.branch ?? null,
+      canCommit: false,
+      canUseGitHub: false,
+      history: this.history.map(itemView),
+      selectedIndex: this.selectedIndex,
+      comparisonIndex: this.comparisonIndex,
+      selectedRevision: selected?.revision ?? null,
+      historyHasMore: this.historyHasMore,
+      historyError: this.historyError,
+      panes: [],
+      changes: [],
+      changesTruncated: false,
+      github: structuredClone(this.github),
+    };
   }
 
   private resetRevisionData(incrementGeneration = true): void {

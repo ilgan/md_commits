@@ -51,14 +51,41 @@ attributing it to a particular extension.
 Use automated assertions where available and record manual results separately:
 
 - **Preview and mapping:** open Markdown in the development host; verify rendered content, source/revision labels and source preservation. Exercise headings, lists, tables, code fences, multiline blocks, blank lines, Unicode, CRLF/LF and no final newline. Verify exact versus approximate/unanchored mappings and unavailable states.
-- **History and comparisons:** in disposable repos exercise initial and multiple commits, branches/merges, renames, deleted and untracked files, unusual filenames, duplicate/moved lines and missing blobs. Check the HEAD default, primary and secondary selection in both chronological directions, green underlined primary-only content, red struck-through secondary-only content, unchanged text, accessible labels and navigation boundaries. Check complex Markdown's block-level fallback as described in [the comparison design](006-inline-comparison.md).
-- **Comparison navigation and annotations:** verify Previous/Next and both commit identities are visible above the preview, including the loaded HEAD marker. With mock GitHub comments, check that only matching primary-side line ranges appear beside their Markdown block, while replies, stale or unmatched comments remain in the unplaced list. Check the right column at desktop width and the stacked layout in a narrow pane.
+- **History and same-branch comparisons:** in disposable repositories exercise
+  initial and multiple commits, branches/merges, renames, deleted and untracked
+  files, unusual filenames, duplicate/moved lines and missing blobs. Check that
+  the primary and secondary dropdowns are populated from exactly the same
+  current-branch commit set and that sibling or otherwise off-branch commits
+  cannot be selected. Check both selection directions, green underlined
+  primary-only content, red struck-through secondary-only content, unchanged
+  text, accessible labels and unavailable/boundary states. Check complex
+  Markdown's block-level fallback as described in [the comparison
+  design](006-inline-comparison.md).
+- **Focused preview layout:** verify the only visible regions are the navigation
+  bar, rendered Markdown comparison, and right-side commit-message column.
+  Verify the navigation contains a **Primary commit** dropdown and a
+  **Secondary commit** dropdown, with no Previous/Next or go-back controls.
+  Inspect loading, success, empty and error states and responsive layouts:
+  GitHub comments, comment controls, local staging/commit controls, and all
+  other sections below the Markdown must be absent. The right column must
+  display only commit messages associated with the selected pair.
 - **Git and errors:** test missing Git, non-repository files, timeouts, canceled work, bounded large results, unavailable resources and Git errors. Verify Git is invoked without a shell and the preview never changes source. For the commit workflow, test staging policy, unrelated edits, unsaved buffers, changed index, detached HEAD, empty message, local failing hook and signing failure as applicable. Assert confirmed commits and their contents by ID; cancellation/failure preserves edits and causes no push.
-- **Comments:** with mocks, test supported comment types and required repository/PR context, pagination, original anchors, stale/ambiguous/non-line comments, authentication cancellation, denial, offline, rate limiting, partial responses and uncertain post results. An unsent draft must not appear posted; no automatic retry after uncertain posting. Check that comment actions and commits are separate.
+- **Comments and preview exclusion:** if underlying comment services remain in
+  the repository, assert that preview host messages, generated HTML, controls,
+  and state do not expose comments or comment actions. Historical service tests
+  may remain mocked, but they do not satisfy the UI exclusion. No external
+  comment request is required by the preview workflow.
 - **File-line posting:** verify that provider-diff resolution, confirmation and posting use the same selected repository, revision, path and line. Unsupported, ambiguous or unavailable positions must fail without posting; tests must not substitute a source line number for a GitHub diff position.
 - **Security and lifecycle:** test malicious Markdown, filenames, metadata, comments, forged messages, blocked schemes/resources, CSP, secret redaction, stale replies, panel disposal and workspace trust behavior. Confirm tokens stay in the extension host/provider and do not appear in the webview, logs, fixture data or package. Check large files and histories and cancellation without misreporting failure as empty data.
 - **Accessibility and UI:** navigate with keyboard only, inspect focus and announcements with a screen reader, and check light, dark, high-contrast and zoom. Confirm understandable loading, partial, unavailable and error states; versions must be distinguishable without color alone, and deleted content must have an accessible textual indication as well as strikethrough.
-- **Development-host end to end:** use `.vscode/launch.json` to run the extension development host. The launch configuration explicitly opens the `md_commits` workspace in the new testing window, so ignored Markdown files from unrelated repositories are not used. Exercise preview, history selection, both comparison directions, go-back, supported mock comment flow and a separately confirmed local commit. Confirm no action pushes, publishes or posts unless explicitly authorized.
+- **Development-host end to end:** use `.vscode/launch.json` to run the extension
+  development host. The launch configuration explicitly opens the `md_commits`
+  workspace in the new testing window, so ignored Markdown files from unrelated
+  repositories are not used. Exercise preview, current-branch selection in both
+  dropdowns, both comparison directions, commit messages, responsive layout and
+  errors. Switch branches in a synthetic repository and verify options and
+  displayed comparison refresh without crossing branches. Confirm GitHub
+  comments, local commit controls and below-Markdown sections never appear.
 
 If actual GitHub compatibility is a release requirement, first obtain explicit authorization specifying a dedicated test repository, host, account, comment type and permitted operations. Confirm selected provider availability and least-required read/write permissions. Validate real reads separately from any authorized post; use synthetic content, identify and clean up only resources explicitly authorized for cleanup, and record results without tokens. Review-comment tests need a real PR context. Do not assume GitHub Enterprise support from a GitHub.com test.
 
@@ -87,13 +114,21 @@ Complete the local sequence above **before packaging**. Resolve failures and obt
    those disposable directories.
 
    This invokes the locally installed `vsce package`; it does not publish. Inspect the VSIX as a ZIP with an archive listing tool, and check the actual manifest and expected assets. Record the file name, extension version and a cryptographic checksum using a tool available on the host. Packaging must not be used as a substitute for tests.
-4. In a **separate clean VS Code user-data directory and extensions directory**, install the VSIX using the VS Code CLI for the selected desktop editor. Substitute absolute disposable paths appropriate to the host:
+4. In a **separate clean VS Code user-data directory and extensions directory**,
+   install the VSIX using the VS Code CLI for the selected desktop editor.
+   Substitute absolute disposable paths appropriate to the host:
 
    ```sh
    code --user-data-dir "<temporary-user-data>" --extensions-dir "<temporary-extensions>" --install-extension "<absolute-path-to-vsix>"
    ```
 
-   Start that same editor with the same two directory flags and open a disposable fixture repository. Verify the installed extension ID/version, activation, command contributions, webview JS/CSS, preview and navigation, errors, safe commit flow and mock comment flow. Check extension-host logs for errors without saving secrets. Confirm the test actually uses the installed VSIX, not the development host or an existing extension installation.
+   Start that same editor with the same two directory flags and open a
+   disposable fixture repository. Verify the installed extension ID/version,
+   activation, command contributions, webview JS/CSS, three-region layout, two
+   dropdowns, same-current-branch options, commit-message column and errors.
+   Verify excluded comment/commit UI is absent. Check extension-host logs for
+   errors without saving secrets. Confirm the test actually uses the installed
+   VSIX, not the development host or an existing extension installation.
 5. Repeat for every claimed supported VS Code/OS combination; validate remote hosts separately if claimed, including where the extension and Git execute. Record results and limitations. Remove only the isolated test directories after confirming their paths; retain the exact VSIX and checksum for a potential release.
 
 ## Marketplace prerequisites and release decision
