@@ -145,3 +145,13 @@ export function renderMarkdown(
     blocks,
   };
 }
+
+export function createUnmappedMarkdownRenderer(document: string): (source: string) => string {
+  const environment: Record<string, unknown> = {};
+  markdown.parse(document, environment);
+  return (source) => markdown.render(source, environment);
+}
+
+export function renderUnmappedTokens(tokens: Token[]): string {
+  return markdown.renderer.render(tokens, markdown.options, {});
+}

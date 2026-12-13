@@ -7,13 +7,14 @@ import {
   type WebviewMessage,
 } from '../shared/protocol';
 import type {
-  ChangedLineView,
   CommentView,
   ContentPaneView,
   PreviewSessionView,
 } from '../preview/session';
+import { findCommentBlock, type AnnotationRange } from './annotationPlacement';
 
 type BrowserElement = InstanceType<typeof globalThis.Element>;
+type BrowserHTMLElement = InstanceType<typeof globalThis.HTMLElement>;
 type BrowserButton = InstanceType<typeof globalThis.HTMLButtonElement>;
 type BrowserInput = InstanceType<typeof globalThis.HTMLInputElement>;
 type BrowserSelect = InstanceType<typeof globalThis.HTMLSelectElement>;
@@ -33,12 +34,16 @@ const context: RequestEnvelope = {
   revision: body.dataset.revision ?? '',
 };
 const status = browserDocument.getElementById('preview-status');
+const revisionLabel = browserDocument.getElementById('revision-label');
 const historyStatus = browserDocument.getElementById('history-status');
 const historyList = browserDocument.getElementById('history-list');
 const selectedRevision = browserDocument.getElementById('selected-revision');
+const previewIntro = browserDocument.getElementById('preview-intro');
 const contentPanes = browserDocument.getElementById('preview-panes');
-const changeSection = browserDocument.getElementById('change-summary');
-const changeList = browserDocument.getElementById('change-list');
+const comparisonSelect = browserDocument.getElementById('comparison-select') as BrowserSelect | null;
+const comparisonRevisions = browserDocument.getElementById('comparison-revisions');
+const annotationSummary = browserDocument.getElementById('annotation-summary');
+const unplacedComments = browserDocument.getElementById('unplaced-comments');
 const contentError = browserDocument.getElementById('content-error');
 const githubStatus = browserDocument.getElementById('github-status');
 const githubTarget = browserDocument.getElementById('github-target');
@@ -79,8 +84,7 @@ for (const id of [
   'newer-button',
   'older-button',
   'revision-button',
-  'compare-older-button',
-  'compare-newer-button',
+  'compare-button',
   'working-button',
   'load-comments-button',
   'authorize-read-button',
@@ -147,7 +151,7 @@ function renderHistory(state: PreviewSessionView): void {
       const item = browserDocument.createElement('li');
       const button = addButton(
         item,
-        `${entry.subject || '(no subject)'} — ${entry.author || 'Unknown author'} — ${entry.revision.slice(0, 12)}`,
+        `${index === 0 ? 'Current HEAD (at load) — ' : ''}${entry.subject || '(no subject)'} — ${entry.author || 'Unknown author'} — ${entry.revision.slice(0, 12)}`,
         'selectHistory',
         String(index),
       );
@@ -175,26 +179,38 @@ function renderHistory(state: PreviewSessionView): void {
   if (selected) {
     setText(
       selectedRevision,
-      `Selected revision ${selected.revision}\nAuthor: ${selected.author || 'Unknown'}\nDate: ${selected.authoredAt}\n${selected.subject}\nPath at this revision: ${selected.path}`,
+      `Primary revision ${selected.revision}\nAuthor: ${selected.author || 'Unknown'}\nDate: ${selected.authoredAt}\n${selected.subject}\nPath at this revision: ${selected.path}`,
     );
   } else {
     setText(selectedRevision, 'No committed revision is selected.');
   }
 
-  setButtonDisabled('newer-button', state.selectedIndex === null || state.selectedIndex === 0);
-  setButtonDisabled(
-    'older-button',
-    state.selectedIndex === null || state.selectedIndex + 1 >= state.history.length,
-  );
+  if (comparisonSelect) {
+    comparisonSelect.replaceChildren();
+    const placeholder = browserDocument.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Select a secondary revision';
+    comparisonSelect.append(placeholder);
+    state.history.forEach((entry, index) => {
+      if (index === state.selectedIndex) return;
+      const option = browserDocument.createElement('option');
+      option.value = String(index);
+      option.textContent = `${index === 0 ? 'Current HEAD (at load) — ' : ''}${entry.subject || '(no subject)'} — ${entry.revision.slice(0, 12)} — ${entry.path}`;
+      comparisonSelect.append(option);
+    });
+    comparisonSelect.value = state.comparisonIndex === null ? '' : String(state.comparisonIndex);
+    comparisonSelect.disabled = state.history.length < 2;
+  }
+  const canNavigate = (step: number): boolean => {
+    if (state.comparisonIndex === null) return false;
+    let index = state.comparisonIndex + step;
+    if (index === state.selectedIndex) index += step;
+    return index >= 0 && index < state.history.length;
+  };
+  setButtonDisabled('newer-button', !canNavigate(-1));
+  setButtonDisabled('older-button', !canNavigate(1));
+  setButtonDisabled('compare-button', state.comparisonIndex === null);
   setButtonDisabled('revision-button', state.selectedIndex === null);
-  setButtonDisabled(
-    'compare-older-button',
-    state.selectedIndex === null || state.selectedIndex + 1 >= state.history.length,
-  );
-  setButtonDisabled(
-    'compare-newer-button',
-    state.selectedIndex === null || state.selectedIndex === 0,
-  );
   setButtonDisabled(
     'load-comments-button',
     !state.canUseGitHub || state.selectedRevision === null,
@@ -205,60 +221,53 @@ function renderHistory(state: PreviewSessionView): void {
   );
 }
 
+function renderRevisionDetails(state: PreviewSessionView): void {
+  if (!comparisonRevisions || !annotationSummary) return;
+  comparisonRevisions.replaceChildren();
+  annotationSummary.replaceChildren();
+  for (const [label, index] of [
+    ['Primary', state.selectedIndex],
+    ['Secondary', state.comparisonIndex],
+  ] as const) {
+    const entry = index === null ? undefined : state.history[index];
+    const card = browserDocument.createElement('div');
+    card.className = 'revision-card';
+    const title = browserDocument.createElement('strong');
+    title.textContent = `${label}${index === 0 ? ' — current HEAD (at load)' : ''}`;
+    card.append(title);
+    const details = browserDocument.createElement('p');
+    details.textContent = entry
+      ? `${entry.revision.slice(0, 12)} — ${entry.subject || '(no subject)'} — ${entry.author || 'Unknown author'} — ${entry.authoredAt}`
+      : 'No revision selected';
+    if (entry) details.title = `${entry.revision}\n${entry.path}`;
+    card.append(details);
+    comparisonRevisions.append(card);
+    if (entry) {
+      const message = browserDocument.createElement('p');
+      message.textContent = `${label} commit message (${entry.revision.slice(0, 12)}): ${entry.subject || '(no subject)'}`;
+      annotationSummary.append(message);
+    }
+  }
+  const notice = browserDocument.createElement('p');
+  notice.className = 'pane-metadata';
+  notice.textContent = 'Commit messages describe commits, not individual changes. Load GitHub comments below to display them here.';
+  annotationSummary.append(notice);
+}
+
 function renderPane(parent: BrowserElement, pane: ContentPaneView): void {
   const section = browserDocument.createElement('section');
   section.className = `revision-pane revision-pane-${pane.side}`;
   const heading = browserDocument.createElement('h3');
   heading.textContent = pane.label;
-  section.append(heading);
   const metadata = browserDocument.createElement('p');
   metadata.className = 'pane-metadata';
   metadata.textContent = `${pane.path} — ${pane.revision}`;
-  section.append(metadata);
+  if (previewIntro) previewIntro.append(heading, metadata);
   const rendered = browserDocument.createElement('div');
-  rendered.className = 'rendered-markdown';
+  rendered.className = 'rendered-markdown preview-content';
   rendered.innerHTML = pane.html;
   section.append(rendered);
   parent.append(section);
-}
-
-function renderChanges(state: PreviewSessionView): void {
-  if (!changeSection || !changeList) {
-    return;
-  }
-  changeList.replaceChildren();
-  const visible = state.mode === 'comparison' && state.changes.length > 0;
-  changeSection.hidden = !visible;
-  if (!visible) {
-    return;
-  }
-
-  for (const change of state.changes) {
-    renderChangedLine(changeList, change);
-  }
-  if (state.changesTruncated) {
-    const item = browserDocument.createElement('li');
-    item.textContent = 'Additional changed lines were omitted from this summary.';
-    changeList.append(item);
-  }
-}
-
-function renderChangedLine(parent: BrowserElement, change: ChangedLineView): void {
-  const item = browserDocument.createElement('li');
-  const label = browserDocument.createElement('strong');
-  const content = browserDocument.createElement(
-    change.kind === 'deleted' ? 'del' : 'span',
-  );
-  if (change.kind === 'deleted') {
-    item.className = 'change-deleted';
-    label.textContent = `Deleted — older revision ${change.path ?? 'file unavailable'}, ${change.line === null ? 'line unavailable' : `line ${change.line}`}: `;
-  } else {
-    item.className = 'change-added';
-    label.textContent = `Added — newer revision ${change.path ?? 'file unavailable'}, ${change.line === null ? 'line unavailable' : `line ${change.line}`}: `;
-  }
-  content.textContent = change.text || '(blank line)';
-  item.append(label, content);
-  parent.append(item);
 }
 
 function renderCommentList(
@@ -277,31 +286,78 @@ function renderCommentList(
   }
 
   for (const comment of comments) {
-    const item = browserDocument.createElement('li');
-    item.className = 'comment-card';
-    const heading = browserDocument.createElement('h4');
-    heading.textContent = `${comment.author ?? 'Unknown author'} — ${comment.createdAt}`;
-    item.append(heading);
-    const anchor = browserDocument.createElement('p');
-    anchor.className = `anchor-status anchor-${comment.anchorState}`;
-    anchor.textContent = describeAnchor(comment);
-    item.append(anchor);
-    const text = browserDocument.createElement('p');
-    text.className = 'comment-body';
-    text.textContent = comment.body;
-    item.append(text);
-    if (comment.inReplyToId !== null) {
-      const reply = browserDocument.createElement('p');
-      reply.textContent = `Reply to comment ${comment.inReplyToId}.`;
-      item.append(reply);
-    }
-    if (isAllowedExternalUrl(comment.url)) {
-      addButton(item, 'Open on GitHub…', 'openExternal', comment.url);
-    }
-    parent.append(item);
+    parent.append(renderCommentCard(comment, 'li'));
   }
 }
 
+function renderCommentCard(comment: CommentView, tag: 'li' | 'article'): BrowserElement {
+  const item = browserDocument.createElement(tag);
+  item.className = 'comment-card';
+  const heading = browserDocument.createElement('h4');
+  heading.textContent = `${comment.author ?? 'Unknown author'} — ${comment.createdAt}`;
+  item.append(heading);
+  const anchor = browserDocument.createElement('p');
+  anchor.className = `anchor-status anchor-${comment.anchorState}`;
+  anchor.textContent = describeAnchor(comment);
+  item.append(anchor);
+  const text = browserDocument.createElement('p');
+  text.className = 'comment-body';
+  text.textContent = comment.body;
+  item.append(text);
+  if (comment.inReplyToId !== null) {
+    const reply = browserDocument.createElement('p');
+    reply.textContent = `Reply to comment ${comment.inReplyToId}.`;
+    item.append(reply);
+  }
+  if (isAllowedExternalUrl(comment.url)) {
+    addButton(item, 'Open on GitHub…', 'openExternal', comment.url);
+  }
+  return item;
+}
+
+function renderAnnotations(state: PreviewSessionView): void {
+  if (!unplacedComments || !contentPanes) return;
+  unplacedComments.replaceChildren();
+  const comments = [...state.github.commitComments, ...state.github.reviewComments];
+  const selected = state.selectedIndex === null ? undefined : state.history[state.selectedIndex];
+  const rows = Array.from(contentPanes.querySelectorAll<BrowserHTMLElement>(
+    '.comparison-row[data-primary-start][data-primary-end]',
+  ));
+  const ranges: AnnotationRange[] = rows.map((row) => ({
+    startLine: Number(row.dataset.primaryStart),
+    endLine: Number(row.dataset.primaryEnd),
+  }));
+  const unplaced: CommentView[] = [];
+  for (const comment of comments) {
+    const index = state.mode === 'comparison' && selected
+      ? findCommentBlock(comment, selected.revision, selected.path, ranges)
+      : undefined;
+    const notes = index === undefined ? null : rows[index].querySelector('.comparison-row-notes');
+    if (notes) {
+      const card = renderCommentCard(comment, 'article');
+      const location = browserDocument.createElement('p');
+      location.textContent = 'Shown beside the Markdown block containing this line; not an exact text selection.';
+      card.prepend(location);
+      notes.append(card);
+    } else {
+      unplaced.push(comment);
+    }
+  }
+  if (unplaced.length > 0) {
+    const details = browserDocument.createElement('details');
+    const summary = browserDocument.createElement('summary');
+    summary.textContent = `Comments without a matching block (${unplaced.length})`;
+    details.append(summary);
+    for (const comment of unplaced) details.append(renderCommentCard(comment, 'article'));
+    unplacedComments.append(details);
+  } else if (comments.length === 0) {
+    const empty = browserDocument.createElement('p');
+    empty.textContent = state.github.commitState === 'idle'
+      ? 'GitHub comments have not been loaded.'
+      : 'No loaded comments.';
+    unplacedComments.append(empty);
+  }
+}
 function describeAnchor(comment: CommentView): string {
   if (
     comment.anchorState === 'anchored' &&
@@ -484,8 +540,17 @@ function renderState(message: PanelStateMessage): void {
   const state = message.state;
   currentState = state;
   context.revision = message.revision;
+  const secondary = state.comparisonIndex === null
+    ? undefined
+    : state.history[state.comparisonIndex];
+  setText(revisionLabel, state.mode === 'working'
+    ? 'Working-tree snapshot'
+    : state.mode === 'comparison' && secondary
+      ? `Primary ${state.selectedRevision}; secondary ${secondary.revision}`
+      : `Revision ${state.selectedRevision}`);
   if (contentPanes) {
     contentPanes.replaceChildren();
+    previewIntro?.replaceChildren();
     for (const pane of state.panes) {
       renderPane(contentPanes, pane);
     }
@@ -499,13 +564,14 @@ function renderState(message: PanelStateMessage): void {
     state.notice ??
       state.contentError ??
       (state.mode === 'comparison'
-        ? 'Comparing adjacent first-parent revisions.'
+        ? 'Comparing the selected primary and secondary revisions.'
         : state.mode === 'revision'
           ? 'Previewing the selected immutable revision.'
           : 'Previewing a working-tree snapshot.'),
   );
   renderHistory(state);
-  renderChanges(state);
+  renderRevisionDetails(state);
+  renderAnnotations(state);
   renderGitHub(state);
   renderLineComment(state);
   renderCommitPreview(state);
@@ -597,8 +663,8 @@ browserDocument.addEventListener('click', (event) => {
 });
 
 for (const [id, action] of [
-  ['newer-button', { type: 'navigate', direction: 'newer' }],
-  ['older-button', { type: 'navigate', direction: 'older' }],
+  ['newer-button', { type: 'navigateComparison', direction: 'newer' }],
+  ['older-button', { type: 'navigateComparison', direction: 'older' }],
   ['revision-button', { type: 'showRevision' }],
   ['working-button', { type: 'showWorkingTree' }],
   ['load-comments-button', { type: 'loadComments' }],
@@ -608,12 +674,16 @@ for (const [id, action] of [
   controls.get(id)?.addEventListener('click', () => post(action));
 }
 
-controls.get('compare-older-button')?.addEventListener('click', () =>
-  post({ type: 'compareHistory', direction: 'older' }),
-);
-controls.get('compare-newer-button')?.addEventListener('click', () =>
-  post({ type: 'compareHistory', direction: 'newer' }),
-);
+comparisonSelect?.addEventListener('change', () => {
+  if (comparisonSelect.value === '') return;
+  const index = Number(comparisonSelect.value);
+  if (Number.isSafeInteger(index) && index >= 0) post({ type: 'selectComparison', index });
+});
+controls.get('compare-button')?.addEventListener('click', () => {
+  if (currentState?.comparisonIndex !== null && currentState?.comparisonIndex !== undefined) {
+    post({ type: 'selectComparison', index: currentState.comparisonIndex });
+  }
+});
 
 githubAccessSelect?.addEventListener('change', () => {
   const access = githubAccessSelect.value;

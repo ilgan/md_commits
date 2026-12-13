@@ -43,6 +43,16 @@ export interface SelectHistoryMessage extends RequestEnvelope {
   index: number;
 }
 
+export interface SelectComparisonMessage extends RequestEnvelope {
+  type: 'selectComparison';
+  index: number;
+}
+
+export interface NavigateComparisonMessage extends RequestEnvelope {
+  type: 'navigateComparison';
+  direction: 'older' | 'newer';
+}
+
 export interface CompareHistoryMessage extends RequestEnvelope {
   type: 'compareHistory';
   direction: 'older' | 'newer';
@@ -112,6 +122,8 @@ export type WebviewMessage =
   | OpenExternalMessage
   | NavigateMessage
   | SelectHistoryMessage
+  | SelectComparisonMessage
+  | NavigateComparisonMessage
   | CompareHistoryMessage
   | SetGitHubAccessMessage
   | PanelActionMessage
@@ -186,8 +198,10 @@ export function isWebviewMessage(value: unknown): value is WebviewMessage {
     case 'openExternal':
       return isNonEmptyString(value.url, 2048) && isAllowedExternalUrl(value.url);
     case 'navigate':
+    case 'navigateComparison':
       return value.direction === 'older' || value.direction === 'newer';
     case 'selectHistory':
+    case 'selectComparison':
       return Number.isSafeInteger(value.index) &&
         (value.index as number) >= 0 &&
         (value.index as number) < 100;
@@ -401,6 +415,11 @@ function isSessionView(value: unknown): value is PreviewSessionView {
       (!Number.isSafeInteger(value.selectedIndex) ||
         (value.selectedIndex as number) < 0 ||
         (value.selectedIndex as number) >= value.history.length)) ||
+    (value.comparisonIndex !== null &&
+      (!Number.isSafeInteger(value.comparisonIndex) ||
+        (value.comparisonIndex as number) < 0 ||
+        (value.comparisonIndex as number) >= value.history.length ||
+        value.comparisonIndex === value.selectedIndex)) ||
     (value.selectedRevision !== null &&
       !/^[a-f\d]{40}(?:[a-f\d]{24})?$/i.test(String(value.selectedRevision))) ||
     typeof value.historyHasMore !== 'boolean' ||

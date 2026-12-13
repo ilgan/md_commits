@@ -62,32 +62,38 @@ function createPanelHtml(
 <body data-request-id="${escapeHtml(context.requestId)}" data-document-uri="${escapeHtml(context.documentUri)}" data-revision="${escapeHtml(context.revision)}">
   <header class="preview-header">
     <h1>${escapeHtml(title)}</h1>
-    <p class="revision-label">Working-tree snapshot</p>
+    <p id="revision-label" class="revision-label">Working-tree snapshot</p>
+    <div class="toolbar" aria-label="Secondary revision navigation">
+      <button id="older-button" type="button">← Previous</button>
+      <button id="newer-button" type="button">Next →</button>
+      <button id="compare-button" type="button">Compare selected revisions</button>
+      <button id="revision-button" type="button">Preview primary</button>
+      <button id="working-button" type="button">Working tree</button>
+    </div>
+    <div id="comparison-revisions" class="comparison-revisions" aria-label="Selected commits"></div>
+    <label for="comparison-select">Secondary revision</label>
+    <select id="comparison-select"></select>
   </header>
   <p id="preview-status" class="preview-status" role="status" aria-live="polite">Loading preview…</p>
   <main>
-    <section aria-labelledby="history-heading" class="history-section">
-      <h2 id="history-heading">Git history</h2>
-      <p class="history-policy">Newest-first first-parent history; rename following uses Git heuristics. Other merge-side history and entries beyond the displayed limit may be omitted.</p>
+    <section id="content-error" class="error-state" role="alert" hidden></section>
+    <div class="comparison-layout">
+      <div id="preview-intro" class="preview-intro"></div>
+      <section id="preview-panes" class="preview-panes" aria-label="Markdown revision preview"></section>
+      <aside class="comparison-sidebar" aria-labelledby="annotations-heading">
+        <h2 id="annotations-heading">Comments and commit messages</h2>
+        <div id="annotation-summary"></div>
+        <div id="unplaced-comments"></div>
+      </aside>
+    </div>
+    <details class="history-section">
+      <summary id="history-heading">Choose primary revision from Git history</summary>
+      <p class="history-policy">Select the primary revision below. History follows the current branch's first-parent file history; renames use Git heuristics. Other merge-side history and entries beyond the displayed limit may be omitted.</p>
       <p id="history-status" role="status"></p>
       <ol id="history-list" class="history-list"></ol>
       <div id="selected-revision" class="selected-revision"></div>
-      <div class="toolbar" aria-label="Revision navigation">
-        <button id="newer-button" type="button">Newer revision</button>
-        <button id="older-button" type="button">Older revision</button>
-        <button id="revision-button" type="button">Preview selected revision</button>
-        <button id="compare-older-button" type="button">Compare with older revision</button>
-        <button id="compare-newer-button" type="button">Compare with newer revision</button>
-        <button id="working-button" type="button">Return to working tree</button>
-      </div>
-    </section>
-    <section id="change-summary" class="change-summary" aria-labelledby="change-heading" hidden>
-      <h2 id="change-heading">Revision changes</h2>
-      <p>Textual line comparison. Removed lines remain anchored to the older revision; additions use the selected revision. No comment location is inferred from matching text.</p>
-      <ol id="change-list"></ol>
-    </section>
-    <section id="content-error" class="error-state" role="alert" hidden></section>
-    <section id="preview-panes" class="preview-panes" aria-label="Markdown revision preview"></section>
+      <p>In the comparison, <ins class="comparison-primary">green and underlined</ins> is primary-only text; <del class="comparison-secondary">red and struck through</del> is secondary-only text. Unchanged text is unmarked.</p>
+    </details>
     <section aria-labelledby="github-heading" class="github-section">
       <h2 id="github-heading">GitHub comments</h2>
       <p>Read commit comments and discover associated pull requests. Review comments are read only after selecting an associated pull request.</p>
@@ -325,6 +331,18 @@ export class PreviewPanel implements vscode.Disposable {
       case 'selectHistory':
         if (!this.session.selectHistory(message.index)) {
           this.session.report('The selected history entry is no longer available.');
+        }
+        await this.refresh();
+        return;
+      case 'selectComparison':
+        if (!this.session.selectComparison(message.index)) {
+          this.session.report('Select a different available secondary revision.');
+        }
+        await this.refresh();
+        return;
+      case 'navigateComparison':
+        if (!this.session.navigateComparison(message.direction)) {
+          this.session.report(`No ${message.direction} secondary revision is available.`);
         }
         await this.refresh();
         return;

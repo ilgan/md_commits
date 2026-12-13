@@ -25,6 +25,7 @@ import type {
   ResolveLineResult,
 } from '../github/githubService';
 import { renderMarkdown, type RenderedMarkdown } from './render';
+import { ComparisonRenderError, renderComparison } from './comparisonRender';
 
 export interface PreviewGitHubService {
   discoverTarget(): Promise<{ target: GitHubTarget } | { error: FailureCode }>;
@@ -144,6 +145,7 @@ export interface PreviewSessionView {
   canUseGitHub: boolean;
   history: HistoryItemView[];
   selectedIndex: number | null;
+  comparisonIndex: number | null;
   selectedRevision: string | null;
   historyHasMore: boolean;
   historyError?: string;
@@ -460,6 +462,7 @@ export class PreviewSessionController {
       ),
       history,
       selectedIndex,
+      comparisonIndex: this.comparisonIndex,
       selectedRevision: selected?.revision ?? null,
       historyHasMore: this.historyHasMore,
       ...(this.historyError ? { historyError: this.historyError } : {}),
@@ -532,24 +535,16 @@ export class PreviewSessionController {
             text: newText,
           },
         );
-        view.panes = [
-          this.renderPane(
-            'older',
-            `Older: ${older.revision.slice(0, 12)} — ${older.author}`,
-            older.revision,
-            older.path,
-            oldText,
-            older.author,
-          ),
-          this.renderPane(
-            'newer',
-            `Newer: ${newer.revision.slice(0, 12)} — ${newer.author}`,
-            newer.revision,
-            newer.path,
-            newText,
-            newer.author,
-          ),
-        ];
+        const selectedText = selected.revision === older.revision ? oldText : newText;
+        const comparedText = selected.revision === older.revision ? newText : oldText;
+        view.panes = [{
+          side: 'selected',
+          label: `Primary ${selected.revision.slice(0, 12)}; secondary ${compared.revision.slice(0, 12)}`,
+          revision: selected.revision,
+          path: selected.path,
+          html: renderComparison(comparedText, selectedText),
+          blocks: [],
+        }];
         const changes = comparison.lines
           .map(changedLineView)
           .filter((line): line is ChangedLineView => line !== undefined);
@@ -557,7 +552,9 @@ export class PreviewSessionController {
         view.changes = changes.slice(0, pageChangeLimit);
       }
     } catch (error) {
-      view.contentError = gitErrorMessage(error);
+      view.contentError = error instanceof ComparisonRenderError
+        ? error.message
+        : gitErrorMessage(error);
     }
     return view;
   }
@@ -592,10 +589,31 @@ export class PreviewSessionController {
     if (!Number.isInteger(index) || index < 0 || index >= this.history.length) {
       return false;
     }
+
     this.selectedIndex = index;
     this.setDefaultComparison();
     this.resetRevisionData();
     return true;
+  }
+
+  selectComparison(index: number): boolean {
+    if (!Number.isInteger(index) || index < 0 || index >= this.history.length ||
+        index === this.selectedIndex) {
+      return false;
+    }
+    this.comparisonIndex = index;
+    this.mode = 'comparison';
+    this.generation += 1;
+    this.notice = undefined;
+    return true;
+  }
+
+  navigateComparison(direction: 'older' | 'newer'): boolean {
+    if (this.selectedIndex === null || this.comparisonIndex === null) return false;
+    const step = direction === 'older' ? 1 : -1;
+    let index = this.comparisonIndex + step;
+    if (index === this.selectedIndex) index += step;
+    return this.selectComparison(index);
   }
 
   showSelectedRevision(): boolean {
@@ -603,7 +621,6 @@ export class PreviewSessionController {
       return false;
     }
     this.mode = 'revision';
-    this.comparisonIndex = null;
     this.generation += 1;
     this.notice = undefined;
     return true;
@@ -662,7 +679,6 @@ export class PreviewSessionController {
 
   showWorkingTree(): void {
     this.mode = 'working';
-    this.comparisonIndex = null;
     this.generation += 1;
     this.notice = undefined;
     this.commitPreview = undefined;
@@ -1165,9 +1181,16 @@ export class PreviewSessionController {
     }
     try {
       const result = await this.options.git.getFileHistory(this.options.filePath, 100);
-      this.history.splice(0, this.history.length, ...result.entries);
-      this.historyHasMore = result.hasMore;
+      const current = result.entries.length > 0
+        ? await this.options.git.getCurrentRevision(this.options.filePath)
+        : undefined;
+      const entries = current && current.revision !== result.entries[0]?.revision
+        ? [current, ...result.entries]
+        : result.entries;
+      this.history.splice(0, this.history.length, ...entries.slice(0, 100));
+      this.historyHasMore = result.hasMore || entries.length > 100;
       this.selectedIndex = result.entries.length > 0 ? 0 : null;
+      this.comparisonIndex = this.history.length > 1 ? 1 : null;
       this.historyError = undefined;
     } catch (error) {
       this.historyError = gitErrorMessage(error);
@@ -1179,8 +1202,14 @@ export class PreviewSessionController {
       return;
     }
     const result = await this.options.git.getFileHistory(this.options.filePath, 100);
-    this.history.splice(0, this.history.length, ...result.entries);
-    this.historyHasMore = result.hasMore;
+    const current = result.entries.length > 0
+      ? await this.options.git.getCurrentRevision(this.options.filePath)
+      : undefined;
+    const entries = current && current.revision !== result.entries[0]?.revision
+      ? [current, ...result.entries]
+      : result.entries;
+    this.history.splice(0, this.history.length, ...entries.slice(0, 100));
+    this.historyHasMore = result.hasMore || entries.length > 100;
     const index = selectedRevision
       ? result.entries.findIndex((entry) => entry.revision === selectedRevision)
       : 0;

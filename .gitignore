@@ -3,3 +3,4 @@ dist/
 .test-build/
 .vscode-test/
 *.vsix
+build-local.ps1

@@ -23,6 +23,7 @@ function panelState() {
     canUseGitHub: true,
     history: [],
     selectedIndex: null,
+    comparisonIndex: null,
     selectedRevision: null,
     historyHasMore: false,
     panes: [
@@ -71,6 +72,9 @@ test('accepts only explicit, schema-valid panel actions', () => {
     isWebviewMessage({ type: 'selectHistory', ...envelope, index: 0 }),
     true,
   );
+  assert.equal(isWebviewMessage({ type: 'selectComparison', ...envelope, index: 1 }), true);
+  assert.equal(isWebviewMessage({ type: 'selectComparison', ...envelope, index: -1 }), false);
+  assert.equal(isWebviewMessage({ type: 'navigateComparison', ...envelope, direction: 'older' }), true);
   assert.equal(
     isWebviewMessage({ type: 'compareHistory', ...envelope, direction: 'newer' }),
     true,

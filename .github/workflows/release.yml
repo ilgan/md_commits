@@ -1,0 +1,45 @@
+name: Release Candidate
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verify release tag
+        run: |
+          node -e "const p=require('./package.json'); const r=process.env.GITHUB_REF_NAME; if(r.startsWith('v') && r.slice(1)!==p.version){throw new Error('Tag '+r+' does not match package version '+p.version)}"
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Run tests
+        run: xvfb-run -a npm test
+        env:
+          VSCODE_TEST_VERSION: 1.150.0
+      - run: npm run audit:prod
+      - run: npm run test:package
+      - name: Record candidate checksum
+        run: |
+          sha256sum artifacts/markdown-history-preview.vsix |
+            tee artifacts/markdown-history-preview.vsix.sha256
+      - name: Upload release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: markdown-history-preview-${{ github.ref_name }}-${{ github.run_id }}
+          path: |
+            artifacts/markdown-history-preview.vsix
+            artifacts/markdown-history-preview.vsix.sha256
+          if-no-files-found: error
+          retention-days: 14

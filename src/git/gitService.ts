@@ -108,6 +108,7 @@ export class GitService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new GitServiceError('invalid-argument', 'History limit must be between 1 and 100.');
     }
+
     const logResult = await this.result(['--literal-pathspecs', 'log', '--first-parent', '--follow',
       `-n${limit + 1}`, '--format=%H%x00%an%x00%ae%x00%aI%x00%s%x00', '--', initialPath], signal);
     if (logResult.status !== 0) {
@@ -135,6 +136,19 @@ export class GitService {
       }
     }
     return { entries, hasMore: false };
+  }
+
+  async getCurrentRevision(filePath: string, signal?: AbortSignal): Promise<FileRevision> {
+    const currentPath = checkedPath(filePath);
+    const output = await this.git(
+      ['log', '-1', '--format=%H%x00%an%x00%ae%x00%aI%x00%s%x00', 'HEAD'],
+      signal,
+    );
+    const [revision, author, email, authoredAt, subject] = output.toString('utf8').split('\0');
+    if (!HASH.test(revision) || subject === undefined) {
+      throw new GitServiceError('unavailable', 'Git returned an invalid HEAD record.');
+    }
+    return { revision, path: currentPath, author, email, authoredAt, subject };
   }
 
   /** Return configured remote URLs for trusted-host discovery without invoking a shell. */

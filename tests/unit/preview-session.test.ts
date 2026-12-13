@@ -209,10 +209,11 @@ test('previews working content and navigates adjacent first-parent revisions hon
     assert.deepEqual(
       view.panes.map((pane) => [pane.side, pane.revision, pane.path]),
       [
-        ['older', first, 'doc.md'],
-        ['newer', second, 'doc.md'],
+        ['selected', second, 'doc.md'],
       ],
     );
+    assert.match(view.panes[0].html, /comparison-secondary/);
+    assert.match(view.panes[0].html, /comparison-primary/);
     assert.deepEqual(
       view.changes.map((line) => [line.kind, line.line, line.revision, line.text]),
       [
@@ -236,10 +237,10 @@ test('previews working content and navigates adjacent first-parent revisions hon
     assert.deepEqual(
       view.panes.map((pane) => [pane.side, pane.revision]),
       [
-        ['older', first],
-        ['newer', second],
+        ['selected', first],
       ],
     );
+    assert.match(view.panes[0].label, new RegExp(`Primary ${first.slice(0, 12)}; secondary ${second.slice(0, 12)}`));
     assert.equal(session.selectOlder(), false);
     assert.equal(session.selectNewer(), true);
     view = await session.view();
@@ -276,10 +277,42 @@ test('rename-followed comparison uses each revision path', async () => {
     assert.deepEqual(
       view.panes.map((pane) => [pane.revision, pane.path]),
       [
-        [first, 'old.md'],
         [second, 'doc.md'],
       ],
     );
+    assert.match(view.panes[0].label, new RegExp(first.slice(0, 12)));
+  });
+});
+
+test('defaults to HEAD and navigates secondary revisions without changing primary', async () => {
+  await withRepo(async (repo) => {
+    repo.write('doc.md', 'original text\n');
+    const first = repo.commit('first');
+    repo.write('doc.md', 'revised text\n');
+    const second = repo.commit('second');
+    repo.write('other.md', 'unrelated\n');
+    const head = repo.commit('current head');
+    const session = await makeSession(repo, 'working text\n');
+    await session.initialize();
+    let view = await session.view();
+    assert.equal(view.selectedRevision, head);
+    assert.equal(view.comparisonIndex, 1);
+    assert.equal(view.history[1].revision, second);
+    assert.equal(session.navigateComparison('older'), true);
+    view = await session.view();
+    assert.equal(view.selectedRevision, head);
+    assert.equal(view.history[view.comparisonIndex!].revision, first);
+    assert.match(view.panes[0].html, /comparison-secondary/);
+    assert.match(view.panes[0].html, /comparison-primary/);
+    assert.equal(session.navigateComparison('older'), false);
+    assert.equal(session.selectComparison(0), false);
+    assert.equal(session.selectHistory(2), true);
+    assert.equal(session.selectComparison(0), true);
+    view = await session.view();
+    assert.equal(view.selectedRevision, first);
+    assert.match(view.panes[0].html, /comparison-secondary[^>]*>.*revised/);
+    assert.match(view.panes[0].html, /comparison-primary[^>]*>.*original/);
+    assert.equal(session.navigateComparison('newer'), false);
   });
 });
 

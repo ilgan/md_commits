@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { renderMarkdown } from '../../src/preview/render';
+import { renderComparison } from '../../src/preview/comparisonRender';
 
 const fixturePath = path.join(
   process.cwd(),
@@ -115,4 +116,72 @@ test('keeps source content unchanged while rendering', () => {
   });
 
   assert.equal(source, before);
+});
+
+test('compares plain paragraphs inline and leaves shared text unmarked', () => {
+  const html = renderComparison('The old word stays.\n', 'The new word stays.\n');
+  assert.match(html, /data-primary-start="1" data-primary-end="1"/);
+  assert.match(html, /<p>The /);
+  assert.match(html, /<del class="comparison-secondary">.*old<\/del>/);
+  assert.match(html, /<ins class="comparison-primary">.*new<\/ins>/);
+  assert.match(html, /word stays\.<\/p>/);
+});
+
+test('compares text inline inside unchanged list structure', () => {
+  const html = renderComparison('- Tell me what you owned.\n', '- Tell me what you changed.\n');
+  assert.match(html, /<li>Tell me what you /);
+  assert.match(html, /<del class="comparison-secondary">.*owned<\/del>/);
+  assert.match(html, /<ins class="comparison-primary">.*changed<\/ins>/);
+  assert.match(html, /\.<\/li>/);
+});
+
+test('escapes untrusted text in inline comparisons', () => {
+  const html = renderComparison('old <script>alert(1)</script>\n', 'new <script>alert(1)</script>\n');
+  assert.match(html, /&lt;script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+});
+
+test('renders rich Markdown changes as labeled blocks without trusting HTML', () => {
+  const html = renderComparison(
+    '- **old** <script>alert(1)</script>\n',
+    '- **new** [link](https://example.com)\n',
+  );
+  assert.match(html, /comparison-secondary/);
+  assert.match(html, /comparison-primary/);
+  assert.match(html, /<strong>old<\/strong>/);
+  assert.match(html, /<strong>new<\/strong>/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.doesNotMatch(html, /data-source-start/);
+});
+
+test('shows inserted and deleted blocks and preserves unchanged Markdown', () => {
+  const html = renderComparison('# Heading\n\nremoved\n', '# Heading\n\nadded\n\n- item\n');
+  assert.match(html, /<h1>Heading<\/h1>/);
+  assert.match(html, /comparison-secondary/);
+  assert.match(html, /comparison-primary/);
+  assert.match(html, /<li>item<\/li>/);
+});
+
+test('resolves reference links using each complete revision', () => {
+  const html = renderComparison(
+    '[link][target]\n\n[target]: https://old.example\n',
+    '[link][target]\n\n[target]: https://new.example\n',
+  );
+  assert.match(html, /data-external-url="https:\/\/old\.example\/"/);
+  assert.match(html, /data-external-url="https:\/\/new\.example\/"/);
+  assert.match(html, /comparison-secondary/);
+  assert.match(html, /comparison-primary/);
+});
+
+test('marks primary block ranges after insertions and leaves secondary-only blocks unanchored', () => {
+  const html = renderComparison('old only\n\nshared\n', 'new one\n\nnew two\n\nshared\n');
+  const rows = [...html.matchAll(/<div class="comparison-row"([^>]*)>/g)].map((match) => match[1]);
+  assert.equal(rows.length, 3);
+  assert.match(rows[0], /data-primary-start="1" data-primary-end="1"/);
+  assert.match(rows[1], /data-primary-start="3" data-primary-end="3"/);
+  assert.match(rows[2], /data-primary-start="5" data-primary-end="5"/);
+  const deleted = renderComparison('gone\n\nkept\n', 'kept\n');
+  assert.match(deleted, /<div class="comparison-row"><div class="comparison-row-content"><div class="comparison-block comparison-secondary"/);
+  assert.match(deleted, /data-primary-start="1" data-primary-end="1"/);
 });

@@ -25,6 +25,10 @@ not authorize publication, pushing, external writes, or use of credentials.
   the extension ID, version, and runtime assets.
 - [x] GitHub Actions uses a desktop OS matrix, Node 22, tests, package
   inspection, and production dependency audit.
+- [x] The release-candidate workflow rebuilds and retests on a tag or manual
+  dispatch, records the VSIX checksum, and uploads the candidate as a GitHub
+  Actions artifact. It deliberately has no publication credentials or publish
+  step.
 - [x] Unit and extension-host integration suites remain automated.
 - [x] No publishing script, token, real GitHub fixture, external post, or push
   is part of the release workflow.
@@ -76,6 +80,9 @@ These are deliberately not inferred:
 - [ ] Approved privacy policy and support/privacy contact.
 - [ ] Publisher account, verified marketplace target, ownership, listing
   category, support process, and publication credentials.
+- [ ] A separately approved deployment job after the legal, publisher, privacy,
+  support, and payment blockers are resolved. The current pipeline stops at a
+  retained release-candidate artifact and cannot publish.
 - [ ] Support and maintenance commitment for the published extension.
 - [ ] Exact supported VS Code desktop OS/version matrix.
 - [ ] GitHub Enterprise implementation and validation, if Enterprise remains in

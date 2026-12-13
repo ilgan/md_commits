@@ -29,12 +29,28 @@ npm run test:integration
 
 Each must exit successfully; both test suites must report nonzero tests. `npm test` runs both suites and may be used as an additional aggregate check. If a check fails, fix the cause and rerun the affected checks plus the complete sequence before release. Verify CI runs the same baseline against the chosen matrix; a local run is not a CI run.
 
+### Development-host troubleshooting
+
+The F5 launch configuration disables installed extensions in the development
+host while loading this extension. Restart the debug session after changing the
+configuration. If testing requires another installed extension, temporarily
+remove `--disable-extensions` from the launch arguments and restore it afterward.
+
+Errors mentioning a Blackbox server and JSON parsing of empty responses or
+`Method Not Allowed` were observed in the shared extension-host console; the
+message identifies Blackbox, not this extension. The isolated launch prevents
+installed extensions from adding those errors to the development host; it does
+not fix Blackbox or errors in the main VS Code window. If they persist there,
+inspect or disable the responsible extension separately. A Node `DEP0040`
+punycode warning alone does not identify its source; use its stack trace before
+attributing it to a particular extension.
+
 ### Detailed coverage
 
 Use automated assertions where available and record manual results separately:
 
 - **Preview and mapping:** open Markdown in the development host; verify rendered content, source/revision labels and source preservation. Exercise headings, lists, tables, code fences, multiline blocks, blank lines, Unicode, CRLF/LF and no final newline. Verify exact versus approximate/unanchored mappings and unavailable states.
-- **History and comparisons:** in disposable repos exercise initial and multiple commits, branches/merges, renames, deleted and untracked files, unusual filenames, duplicate/moved lines and missing blobs. Check authors and revision labels, old/new coordinates, insertion/deletion/replacement, struck-through deletion, non-color labels, navigation and both history boundaries under the chosen policy.
+- **History and comparisons:** in disposable repos exercise initial and multiple commits, branches/merges, renames, deleted and untracked files, unusual filenames, duplicate/moved lines and missing blobs. Check the HEAD default, primary and secondary selection in both chronological directions, green underlined primary-only content, red struck-through secondary-only content, unchanged text, accessible labels and navigation boundaries. Check complex Markdown's block-level fallback as described in [the comparison design](006-inline-comparison.md).
 - **Git and errors:** test missing Git, non-repository files, timeouts, canceled work, bounded large results, unavailable resources and Git errors. Verify Git is invoked without a shell and the preview never changes source. For the commit workflow, test staging policy, unrelated edits, unsaved buffers, changed index, detached HEAD, empty message, local failing hook and signing failure as applicable. Assert confirmed commits and their contents by ID; cancellation/failure preserves edits and causes no push.
 - **Comments:** with mocks, test supported comment types and required repository/PR context, pagination, original anchors, stale/ambiguous/non-line comments, authentication cancellation, denial, offline, rate limiting, partial responses and uncertain post results. An unsent draft must not appear posted; no automatic retry after uncertain posting. Check that comment actions and commits are separate.
 - **File-line posting:** verify that provider-diff resolution, confirmation and posting use the same selected repository, revision, path and line. Unsupported, ambiguous or unavailable positions must fail without posting; tests must not substitute a source line number for a GitHub diff position.
@@ -81,6 +97,13 @@ Complete the local sequence above **before packaging**. Resolve failures and obt
 ## Marketplace prerequisites and release decision
 
 The distribution target and publisher are **not yet selected**. Before any publication, confirm current target-specific requirements using that target's official documentation; different marketplaces can have different identities, terms, credentials and commands. For the Visual Studio Marketplace, establish an authorized publisher and a suitably scoped publishing credential using the current official procedure. Never commit or log it. Confirm the publisher/extension identity, unique version, verified engine range, listing text, icon, license, privacy disclosures, repository links, ownership, third-party notices and target terms. Confirm any required telemetry or data-handling disclosures match actual behavior.
+
+The configured CI workflow validates pushes and pull requests on Windows,
+macOS, and Linux. The separate release-candidate workflow runs only for a
+manual dispatch or a `v*` tag, repeats the Ubuntu checks, and retains the
+verified VSIX and checksum as a GitHub Actions artifact. It intentionally does
+not deploy or publish because no approved marketplace publisher or credential
+is configured.
 
 The release owner reviews the central plan for completed decision gates, reproducible local and CI results, authorized real-provider checks where required, clean-install evidence, unresolved defects, supported-platform limits and the exact VSIX checksum. Document a go/no-go decision and who may authorize publication. A successful package or marketplace login is not permission to publish.
 

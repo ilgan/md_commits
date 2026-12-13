@@ -16,7 +16,8 @@ comments in a VS Code desktop preview.
 - Renders Markdown without modifying the source document.
 - Shows bounded, newest-first first-parent Git history and follows renames when
   Git can detect them.
-- Compares adjacent displayed revisions, including clearly labeled deletions.
+- Compares two selected revisions in one Markdown view, marking primary-only
+  text green and secondary-only text red with strikethrough.
 - Reads GitHub.com commit comments and associated pull-request review comments
   after explicit authorization.
 - Posts GitHub.com commit-wide or supported new-side file/line comments only
@@ -37,9 +38,17 @@ intent](LICENSE), and [third-party notices](THIRD_PARTY_NOTICES.md).
 ## Use
 
 Open a Markdown document and run **Markdown History Preview: Open Preview**
-from the Command Palette. Select a history entry, compare it with an adjacent
-displayed revision, or return to the working-tree preview. GitHub actions use
+from the Command Palette. Select a primary history entry and a secondary
+revision, then compare them or return to the working-tree preview. The primary
+defaults to the current commit; the secondary defaults to the latest earlier
+file-history entry. GitHub actions use
 the selected repository and commit and require explicit VS Code authentication.
+
+Simple text edits, including in lists, are marked inline; complex Markdown changes
+are shown as separately marked blocks. See [the comparison design](docs/006-inline-comparison.md).
+The header identifies the selected commits and provides previous/next controls;
+the comment column shows commit messages and loaded GitHub comments, with
+block placement only for verifiable primary-side locations.
 
 GitHub comment drafts are not persisted. File/line comments are limited to
 unambiguous new-side lines in supported GitHub commit diffs. Unchanged, binary,
