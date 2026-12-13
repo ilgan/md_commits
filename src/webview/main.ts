@@ -225,6 +225,10 @@ function renderRevisionDetails(state: PreviewSessionView): void {
   if (!comparisonRevisions || !annotationSummary) return;
   comparisonRevisions.replaceChildren();
   annotationSummary.replaceChildren();
+  const messages = browserDocument.createElement('details');
+  const messagesHeading = browserDocument.createElement('summary');
+  messagesHeading.textContent = 'Selected commit messages';
+  messages.append(messagesHeading);
   for (const [label, index] of [
     ['Primary', state.selectedIndex],
     ['Secondary', state.comparisonIndex],
@@ -245,13 +249,14 @@ function renderRevisionDetails(state: PreviewSessionView): void {
     if (entry) {
       const message = browserDocument.createElement('p');
       message.textContent = `${label} commit message (${entry.revision.slice(0, 12)}): ${entry.subject || '(no subject)'}`;
-      annotationSummary.append(message);
+      messages.append(message);
     }
   }
   const notice = browserDocument.createElement('p');
   notice.className = 'pane-metadata';
   notice.textContent = 'Commit messages describe commits, not individual changes. Load GitHub comments below to display them here.';
-  annotationSummary.append(notice);
+  messages.append(notice);
+  annotationSummary.append(messages);
 }
 
 function renderPane(parent: BrowserElement, pane: ContentPaneView): void {
@@ -318,6 +323,19 @@ function renderCommentCard(comment: CommentView, tag: 'li' | 'article'): Browser
 function renderAnnotations(state: PreviewSessionView): void {
   if (!unplacedComments || !contentPanes) return;
   unplacedComments.replaceChildren();
+  const github = state.github;
+  const statusMessages = [github.commitError, github.reviewError].filter(
+    (message): message is string => Boolean(message),
+  );
+  if (github.commitState === 'partial' || github.reviewState === 'partial') {
+    statusMessages.push('Some comments could not be loaded.');
+  }
+  if (statusMessages.length > 0) {
+    const status = browserDocument.createElement('p');
+    status.setAttribute('role', 'status');
+    status.textContent = statusMessages.join(' ');
+    unplacedComments.append(status);
+  }
   const comments = [...state.github.commitComments, ...state.github.reviewComments];
   const selected = state.selectedIndex === null ? undefined : state.history[state.selectedIndex];
   const rows = Array.from(contentPanes.querySelectorAll<BrowserHTMLElement>(
@@ -352,9 +370,11 @@ function renderAnnotations(state: PreviewSessionView): void {
     unplacedComments.append(details);
   } else if (comments.length === 0) {
     const empty = browserDocument.createElement('p');
-    empty.textContent = state.github.commitState === 'idle'
+    empty.textContent = github.commitState === 'idle'
       ? 'GitHub comments have not been loaded.'
-      : 'No loaded comments.';
+      : github.commitState === 'complete' && github.reviewState !== 'partial' && github.reviewState !== 'error'
+        ? 'No loaded comments. Review comments are loaded separately.'
+        : 'No comments are available in the loaded results.';
     unplacedComments.append(empty);
   }
 }

@@ -6,8 +6,10 @@
       "type": "extensionHost",
       "request": "launch",
       "args": [
+        "--new-window",
         "--extensionDevelopmentPath=${workspaceFolder}",
-        "--disable-extensions"
+        "--disable-extensions",
+        "${workspaceFolder}"
       ],
       "outFiles": [
         "${workspaceFolder}/dist/**/*.js"
