@@ -4,9 +4,11 @@ Review a Markdown document beside its local Git history and optional GitHub.com
 comments in a VS Code desktop preview.
 
 > **Pre-release:** version `0.0.1` is a preview build. It is not approved for
-> marketplace publication. The commercial license, owner/payment entity,
-> publisher identity, support contact, final privacy policy, and GitHub
-> Enterprise support remain release blockers. See [the release-readiness
+> marketplace publication. The intended license permits unrestricted
+> non-commercial use but requires a paid license for commercial integration or
+> use. Enforceable commercial terms, owner/payment entity, publisher identity,
+> support contact, final privacy policy, and GitHub Enterprise support remain
+> release blockers. See [the release-readiness
 > checklist](docs/005-release-readiness.md).
 
 ## Features
@@ -29,8 +31,8 @@ repository access is least-privilege; private access requests GitHub's broad
 `repo` scope. Tokens remain in the extension host and are not sent to the
 webview or stored by this extension. The extension implements no telemetry.
 
-See [Privacy and data handling](PRIVACY.md), [the proprietary license
-placeholder](LICENSE), and [third-party notices](THIRD_PARTY_NOTICES.md).
+See [Privacy and data handling](PRIVACY.md), [the commercial-use license
+intent](LICENSE), and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Use
 
@@ -96,8 +98,10 @@ manual checks and the explicit authorization required before publication.
 
 - The marketplace target is assumed to be Visual Studio Marketplace only for
   packaging checks; no target or publisher authorization has been approved.
-- `LICENSE` is a legal placeholder, not a grant of rights. The package remains
-  `UNLICENSED`.
+- `LICENSE` records the owner’s intent: non-commercial use is unrestricted,
+  while commercial use or integration into a commercial product requires a
+  paid license. It remains a legal placeholder, not an enforceable grant; the
+  package remains `UNLICENSED`.
 - GitHub Enterprise is a required release scope decision but is not
   implemented; this is a publication blocker, not a hidden limitation.
 - Real GitHub.com compatibility, publisher onboarding, commercial terms,

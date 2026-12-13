@@ -159,10 +159,13 @@ Each packet is independently assignable once its stated dependencies and interfa
 - **6.4 Release gate:** Review decision gates, open defects, CI, authorized real-provider validation if needed, marketplace prerequisites and rollback plan. **Accept:** owner explicitly records go/no-go and unresolved risks. Publication remains a separate authorized operation; producing a VSIX is not publication.
 
 Marketplace release work is tracked concretely in [the release-readiness
-checklist](005-release-readiness.md). The desired commercial rule—commercial
-users must pay the owner—requires owner and qualified legal review. The
-repository therefore retains `UNLICENSED` plus a clearly non-granting license
-placeholder rather than inventing legal terms. GitHub Enterprise is a blocked
+checklist](005-release-readiness.md). The desired rule is unrestricted
+personal, educational, research, and other non-commercial use, while commercial
+use—including integration into a paid or business-oriented product—requires
+payment and a separate license. This intent requires owner and qualified legal
+review. The repository therefore retains `UNLICENSED` plus a clearly labeled
+intent-and-placeholder document rather than inventing enforceable legal terms.
+GitHub Enterprise is a blocked
 scope requirement: current implementation intentionally remains github.com
 only and must not be advertised as Enterprise-compatible until implemented and
 validated.

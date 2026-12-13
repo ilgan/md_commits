@@ -11,8 +11,11 @@ not authorize publication, pushing, external writes, or use of credentials.
 - [x] Root README states implemented behavior, requirements, supported scope,
   limitations, and absence of screenshots honestly.
 - [x] `CHANGELOG.md`, `PRIVACY.md`, and `THIRD_PARTY_NOTICES.md` are packaged.
-- [x] Commercial proprietary license intent is represented by an explicit
-  `LICENSE` placeholder. `package.json` remains `UNLICENSED`.
+- [x] The intended licensing model is documented: unrestricted personal,
+  educational, research, and other non-commercial use, with a paid license
+  required for commercial use or integration into a commercial product.
+  `package.json` remains `UNLICENSED` and `LICENSE` remains a non-enforceable
+  placeholder until legal approval.
 - [x] `.vscodeignore` excludes source, development files, maps, fixtures,
   downloaded editors, and accidental package artifacts.
 - [x] `npm run audit:prod` checks production dependencies at high severity.
@@ -62,9 +65,12 @@ From a clean checkout:
 
 These are deliberately not inferred:
 
-- [ ] Rights holder/legal entity and an owner-approved proprietary commercial
-  license reviewed by qualified counsel. The intended rule is that commercial
-  use requires payment, but this repository does not invent enforceable terms.
+- [ ] Rights holder/legal entity and an owner-approved commercial-use license
+  reviewed by qualified counsel. The owner-approved intent places no
+  restrictions on non-commercial use while requiring a paid license for
+  commercial use, including integration, distribution, or use in a commercial
+  product or service. Complete terms must define commercial use, permitted
+  non-commercial derivatives/distribution, and exceptions.
 - [ ] Payment entity, price, entitlement model, enforcement process, warranty,
   liability, termination, governing law, and consumer/refund terms.
 - [ ] Approved privacy policy and support/privacy contact.
