@@ -12,6 +12,9 @@ tests/**
 node_modules/**
 *.ts
 *.mjs
+*.map
+artifacts/**
+media/**/*.svg
 tsconfig*.json
 eslint.config.mjs
 package-lock.json

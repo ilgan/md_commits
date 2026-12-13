@@ -1,12 +1,74 @@
 # Markdown History Preview
 
-A VS Code extension under development for reviewing Markdown alongside Git
-history and GitHub comments. The source checkout's `docs` directory contains
-the project overview, implementation plan, progress, and known limitations.
+Review a Markdown document beside its local Git history and optional GitHub.com
+comments in a VS Code desktop preview.
 
-## Local development
+> **Pre-release:** version `0.0.1` is a preview build. It is not approved for
+> marketplace publication. The commercial license, owner/payment entity,
+> publisher identity, support contact, final privacy policy, and GitHub
+> Enterprise support remain release blockers. See [the release-readiness
+> checklist](docs/005-release-readiness.md).
 
-Install Node.js and Git, then run these commands from the repository root:
+## Features
+
+- Renders Markdown without modifying the source document.
+- Shows bounded, newest-first first-parent Git history and follows renames when
+  Git can detect them.
+- Compares adjacent displayed revisions, including clearly labeled deletions.
+- Reads GitHub.com commit comments and associated pull-request review comments
+  after explicit authorization.
+- Posts GitHub.com commit-wide or supported new-side file/line comments only
+  after destination, body, and context are confirmed.
+- Commits only already-staged local changes after a separate confirmation.
+  The extension never pushes.
+
+## Safety and privacy
+
+Git and GitHub operations are disabled in untrusted workspaces. Public
+repository access is least-privilege; private access requests GitHub's broad
+`repo` scope. Tokens remain in the extension host and are not sent to the
+webview or stored by this extension. The extension implements no telemetry.
+
+See [Privacy and data handling](PRIVACY.md), [the proprietary license
+placeholder](LICENSE), and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Use
+
+Open a Markdown document and run **Markdown History Preview: Open Preview**
+from the Command Palette. Select a history entry, compare it with an adjacent
+displayed revision, or return to the working-tree preview. GitHub actions use
+the selected repository and commit and require explicit VS Code authentication.
+
+GitHub comment drafts are not persisted. File/line comments are limited to
+unambiguous new-side lines in supported GitHub commit diffs. Unchanged, binary,
+merge, unsupported, or incomplete diffs cannot be anchored.
+
+Local commits refuse unsaved buffers, configured hooks, in-progress Git work,
+empty messages, and changed index state. Unsigned commit behavior is not the
+same as a hook-enabled workflow; the current implementation does not validate
+every Git signing/platform configuration.
+
+## Requirements and supported scope
+
+- VS Code desktop `1.150.0` or a compatible later 1.x build (engine:
+  `^1.150.0`).
+- Git available to the extension host.
+- A local Markdown file; Git history requires a repository.
+- Optional GitHub.com access through VS Code authentication.
+
+GitHub Enterprise, VS Code web, browser-based environments, and remote extension
+hosts are **not release-supported or advertised**. Accessibility has not been
+validated with a screen reader. Cross-platform testing is configured in CI but
+does not constitute completed evidence until that workflow has run.
+
+## Screenshots
+
+No screenshots are included yet because there is no approved marketplace
+listing or final UI capture process. The release checklist requires synthetic
+fixtures, no credentials, and review of actual approved captures before adding
+them. There are intentionally no fabricated product screenshots.
+
+## Development
 
 ```sh
 npm ci
@@ -14,28 +76,34 @@ npm run typecheck
 npm run lint
 npm run build
 npm test
+npm run audit:prod
+npm run test:install
 ```
 
-Integration tests launch a desktop VS Code instance and may download it. A
-graphical environment is required; Linux headless environments need a display
-server such as Xvfb. Use the VS Code extension development host to try the
-extension. Open a Markdown document and run **Markdown History Preview: Open
-Preview** from the Command Palette.
+`npm test` includes desktop VS Code integration tests and may download an editor.
+Use `VSCODE_EXECUTABLE_PATH` to select an existing executable. On Linux
+headless hosts, use an X display server such as `xvfb-run`.
 
-The preview shows local Git history and compares adjacent displayed revisions.
-History is limited to 100 first-parent entries, and Git may not detect every
-rename. Workspace trust is required for Git and GitHub operations.
+`npm run test:package` creates and inspects a VSIX without publishing.
+`npm run test:install` installs that candidate into isolated VS Code data and
+extension directories and checks its ID and packaged runtime assets. These
+commands do not publish, push, or use real credentials.
 
-GitHub access is optional and requires explicit sign-in. Private-repository
-access requests the broad `repo` scope. File-line comments are limited to
-unambiguous new-side lines in supported GitHub commit diffs; other comments
-can be posted at the commit level. No comment is posted automatically.
+See [Local testing and publishing](docs/004-local-testing-publishing.md) for
+manual checks and the explicit authorization required before publication.
 
-The commit action requires confirmation and includes only already-staged
-changes. It does not push. Configured Git hooks and unsaved buffers currently
-prevent committing through the extension.
+## Release status and known limits
 
-See the local testing and publishing guide in the source checkout's `docs`
-directory for detailed checks, VSIX validation, release prerequisites, and
-publication instructions. The extension has not yet been validated for
-publication.
+- The marketplace target is assumed to be Visual Studio Marketplace only for
+  packaging checks; no target or publisher authorization has been approved.
+- `LICENSE` is a legal placeholder, not a grant of rights. The package remains
+  `UNLICENSED`.
+- GitHub Enterprise is a required release scope decision but is not
+  implemented; this is a publication blocker, not a hidden limitation.
+- Real GitHub.com compatibility, publisher onboarding, commercial terms,
+  payment/support processes, accessibility, and remote-host behavior are not
+  claimed or validated.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).

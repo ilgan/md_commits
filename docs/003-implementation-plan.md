@@ -70,7 +70,15 @@ tests/
 scripts/
   test-unit.cjs
   test-integration.cjs
+  verify-vsix.cjs
+  smoke-install.cjs
 .github/workflows/ci.yml
+LICENSE
+CHANGELOG.md
+PRIVACY.md
+THIRD_PARTY_NOTICES.md
+media/icon.png
+docs/005-release-readiness.md
 ```
 
 Deliver required root `README.md`, license, changelog and privacy information as their contents and applicability are decided; they are release deliverables, not claims they already exist. Generated `dist/`, `.test-build/`, `node_modules/`, downloaded test editors, logs and VSIX files are not source fixtures.
@@ -88,6 +96,10 @@ Implement and document this npm script interface in the root `package.json`; use
 | `npm run test:integration` | Build and compile tests, then run `scripts/test-integration.cjs` to launch a supported desktop VS Code via `@vscode/test-electron`; the harness loads `.test-build/tests/integration/index.js` and fails on zero tests or any failure. |
 | `npm test` | Run unit and VS Code integration tests; propagate failures. |
 | `npm run package` | Invoke locally installed `vsce package`; forward additional CLI arguments, e.g. `npm run package -- --out artifacts/markdown-history.vsix`. This script neither publishes nor substitutes for tests. |
+| `npm run verify:package` | Inspect a VSIX archive, reject unexpected entries, and assert packaged release metadata. |
+| `npm run test:package` | Build, package, and inspect a release candidate without publishing. |
+| `npm run test:install` | Build, package, inspect, and install into isolated VS Code profile directories; verify ID/version and runtime assets. |
+| `npm run audit:prod` | Audit the locked production dependency tree at high severity. |
 
 Use npm, TypeScript, esbuild, ESLint, `@vscode/test-electron`, `@vscode/vsce`, Node test facilities, `markdown-it`, `diff`, and Octokit as proposed in the architecture, with appropriate types and test dependencies. Validate compatibility, module formats and licenses. Unit tests must not import the runtime-only `vscode` module without an injected adapter or mock. Test compilation and the integration entry point must be compatible with the selected VS Code host; the webview bundle targets a browser, not Node. Package scripts and manifest `main` must match the generated paths, and packaged CSS/JS must resolve from the installed extension.
 
@@ -145,6 +157,15 @@ Each packet is independently assignable once its stated dependencies and interfa
 - **6.2 Accessibility and end-to-end:** Test keyboard, focus, screen-reader announcements, zoom and themes, plus preview → history → comparison → navigation → comment flow → separately confirmed commit. **Accept:** observed results and assistive technology/environment are recorded; no color-only meaning or false precise anchor; failure paths and unsaved edits remain safe.
 - **6.3 Packaging and clean install:** Complete required manifest/README/license/changelog/privacy disclosures, audit dependency licenses and VSIX contents; run the local guide's complete test and packaging sequence, install into isolated VS Code profiles and verify assets/activation. **Accept:** evidence identifies the exact VSIX, version and supported editor/platform; local tests pass before packaging and publication; no unexpected secrets, test fixtures or development artifacts are included.
 - **6.4 Release gate:** Review decision gates, open defects, CI, authorized real-provider validation if needed, marketplace prerequisites and rollback plan. **Accept:** owner explicitly records go/no-go and unresolved risks. Publication remains a separate authorized operation; producing a VSIX is not publication.
+
+Marketplace release work is tracked concretely in [the release-readiness
+checklist](005-release-readiness.md). The desired commercial rule—commercial
+users must pay the owner—requires owner and qualified legal review. The
+repository therefore retains `UNLICENSED` plus a clearly non-granting license
+placeholder rather than inventing legal terms. GitHub Enterprise is a blocked
+scope requirement: current implementation intentionally remains github.com
+only and must not be advertised as Enterprise-compatible until implemented and
+validated.
 
 ## Progress and evidence log
 

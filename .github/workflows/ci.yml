@@ -9,7 +9,11 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,6 +24,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
-      - run: xvfb-run -a npm test
+      - name: Run tests on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm test
         env:
           VSCODE_TEST_VERSION: 1.150.0
+      - name: Run tests on Windows and macOS
+        if: runner.os != 'Linux'
+        run: npm test
+        env:
+          VSCODE_TEST_VERSION: 1.150.0
+      - name: Package and inspect candidate VSIX
+        run: npm run test:package
+      - name: Audit production dependency tree
+        run: npm run audit:prod

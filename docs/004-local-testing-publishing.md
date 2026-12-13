@@ -56,6 +56,18 @@ Complete the local sequence above **before packaging**. Resolve failures and obt
    npm run package -- --out artifacts/markdown-history.vsix
    ```
 
+   The non-publishing automation wraps these steps:
+
+   ```sh
+   npm run test:package
+   npm run test:install
+   ```
+
+   `test:package` builds and inspects required and forbidden archive entries.
+   `test:install` additionally installs into isolated VS Code data and extension
+   directories, verifies the ID/version and runtime files, and removes only
+   those disposable directories.
+
    This invokes the locally installed `vsce package`; it does not publish. Inspect the VSIX as a ZIP with an archive listing tool, and check the actual manifest and expected assets. Record the file name, extension version and a cryptographic checksum using a tool available on the host. Packaging must not be used as a substitute for tests.
 4. In a **separate clean VS Code user-data directory and extensions directory**, install the VSIX using the VS Code CLI for the selected desktop editor. Substitute absolute disposable paths appropriate to the host:
 
@@ -71,6 +83,13 @@ Complete the local sequence above **before packaging**. Resolve failures and obt
 The distribution target and publisher are **not yet selected**. Before any publication, confirm current target-specific requirements using that target's official documentation; different marketplaces can have different identities, terms, credentials and commands. For the Visual Studio Marketplace, establish an authorized publisher and a suitably scoped publishing credential using the current official procedure. Never commit or log it. Confirm the publisher/extension identity, unique version, verified engine range, listing text, icon, license, privacy disclosures, repository links, ownership, third-party notices and target terms. Confirm any required telemetry or data-handling disclosures match actual behavior.
 
 The release owner reviews the central plan for completed decision gates, reproducible local and CI results, authorized real-provider checks where required, clean-install evidence, unresolved defects, supported-platform limits and the exact VSIX checksum. Document a go/no-go decision and who may authorize publication. A successful package or marketplace login is not permission to publish.
+
+Use [the release-readiness checklist](005-release-readiness.md) as the concrete
+gate. At this revision the owner must resolve the proprietary commercial
+license/payment entity, privacy/support contact, publisher and marketplace,
+supported desktop matrix, and GitHub Enterprise implementation. If Enterprise
+remains required, release is blocked because the implementation and packaging
+claims currently cover github.com only.
 
 ## Explicit publication steps — only after authorization
 
