@@ -107,6 +107,52 @@ test('accepts only explicit, schema-valid panel actions', () => {
   );
   assert.equal(
     isWebviewMessage({
+      type: 'resolveCommitLine',
+      ...envelope,
+      sha: 'a'.repeat(40),
+      line: 12,
+    }),
+    true,
+  );
+  assert.equal(
+    isWebviewMessage({
+      type: 'resolveCommitLine',
+      ...envelope,
+      sha: 'a'.repeat(40),
+      line: 0,
+    }),
+    false,
+  );
+  assert.equal(
+    isWebviewMessage({
+      type: 'resolveCommitLine',
+      ...envelope,
+      sha: 'a'.repeat(40),
+      line: 1.5,
+    }),
+    false,
+  );
+  assert.equal(
+    isWebviewMessage({
+      type: 'postResolvedLineComment',
+      ...envelope,
+      token: 'resolution-1',
+      sha: 'a'.repeat(40),
+      line: 12,
+      body: 'A line-specific note',
+    }),
+    true,
+  );
+  assert.equal(
+    isWebviewMessage({
+      type: 'cancelResolvedLineComment',
+      ...envelope,
+      token: '',
+    }),
+    false,
+  );
+  assert.equal(
+    isWebviewMessage({
       type: 'prepareCommit',
       ...envelope,
       message: 'x'.repeat(65_537),
@@ -210,6 +256,40 @@ test('validates full host state and nested source/comment data', () => {
     false,
   );
   assert.equal(isHostMessage({ ...message, sequence: 0 }), false);
+  assert.equal(
+    isHostMessage({
+      ...message,
+      state: {
+        ...message.state,
+        lineCommentPreview: {
+          token: 'resolution-1',
+          target: { host: 'github.com', owner: 'Example', repo: 'Project' },
+          sha: 'a'.repeat(40),
+          path: 'readme.md',
+          line: 12,
+          position: 4,
+        },
+      },
+    }),
+    true,
+  );
+  assert.equal(
+    isHostMessage({
+      ...message,
+      state: {
+        ...message.state,
+        lineCommentPreview: {
+          token: 'resolution-1',
+          target: { host: 'github.com', owner: 'Example', repo: 'Project' },
+          sha: 'a'.repeat(40),
+          path: 'readme.md',
+          line: 12,
+          position: 0,
+        },
+      },
+    }),
+    false,
+  );
   assert.equal(
     isHostMessage({
       ...message,

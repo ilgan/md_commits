@@ -15,6 +15,7 @@ import type {
 
 type BrowserElement = InstanceType<typeof globalThis.Element>;
 type BrowserButton = InstanceType<typeof globalThis.HTMLButtonElement>;
+type BrowserInput = InstanceType<typeof globalThis.HTMLInputElement>;
 type BrowserSelect = InstanceType<typeof globalThis.HTMLSelectElement>;
 type BrowserTextarea = InstanceType<typeof globalThis.HTMLTextAreaElement>;
 
@@ -52,6 +53,15 @@ const githubAccessSelect = browserDocument.getElementById(
 const commentBody = browserDocument.getElementById(
   'comment-body',
 ) as BrowserTextarea | null;
+const lineCommentLine = browserDocument.getElementById(
+  'line-comment-line',
+) as BrowserInput | null;
+const lineCommentBody = browserDocument.getElementById(
+  'line-comment-body',
+) as BrowserTextarea | null;
+const selectedFilePath = browserDocument.getElementById('selected-file-path');
+const lineCommentStatus = browserDocument.getElementById('line-comment-status');
+const lineCommentPreview = browserDocument.getElementById('line-comment-preview');
 const commitMessage = browserDocument.getElementById(
   'commit-message',
 ) as BrowserTextarea | null;
@@ -76,6 +86,7 @@ for (const id of [
   'authorize-read-button',
   'load-review-button',
   'post-comment-button',
+  'resolve-line-comment-button',
   'authorize-write-button',
   'prepare-commit-button',
 ]) {
@@ -428,6 +439,47 @@ function renderCommitPreview(state: PreviewSessionView): void {
   addButton(commitPreview, 'Cancel commit', 'cancelCommit');
 }
 
+function renderLineComment(state: PreviewSessionView): void {
+  const selected = state.selectedIndex === null
+    ? undefined
+    : state.history[state.selectedIndex];
+  setText(
+    selectedFilePath,
+    selected
+      ? `Selected revision file: ${selected.path} (${selected.revision})`
+      : 'Select a committed revision to enable file/line comments.',
+  );
+  setText(lineCommentStatus, state.lineCommentStatus ?? '');
+  if (lineCommentPreview) {
+    lineCommentPreview.replaceChildren();
+    const preview = state.lineCommentPreview;
+    if (preview) {
+      const details = browserDocument.createElement('p');
+      details.textContent =
+        `Resolved destination ${preview.target.owner}/${preview.target.repo}; ` +
+        `commit ${preview.sha}; file ${preview.path}; source line ${preview.line}; ` +
+        `GitHub diff position ${preview.position}.`;
+      lineCommentPreview.append(details);
+      addButton(
+        lineCommentPreview,
+        'Review and post file/line comment…',
+        'postResolvedLineComment',
+        preview.token,
+      );
+      addButton(
+        lineCommentPreview,
+        'Cancel resolved line',
+        'cancelResolvedLineComment',
+        preview.token,
+      );
+    }
+  }
+  setButtonDisabled(
+    'resolve-line-comment-button',
+    !state.canUseGitHub || state.selectedRevision === null,
+  );
+}
+
 function renderState(message: PanelStateMessage): void {
   const state = message.state;
   currentState = state;
@@ -455,6 +507,7 @@ function renderState(message: PanelStateMessage): void {
   renderHistory(state);
   renderChanges(state);
   renderGitHub(state);
+  renderLineComment(state);
   renderCommitPreview(state);
   const busy = contentPanes?.querySelector('[aria-busy]');
   busy?.setAttribute('aria-busy', 'false');
@@ -517,6 +570,29 @@ browserDocument.addEventListener('click', (event) => {
   }
   if (action === 'cancelCommit') {
     post({ type: 'cancelCommit' });
+    return;
+  }
+  if (action === 'postResolvedLineComment') {
+    const preview = currentState?.lineCommentPreview;
+    const body = lineCommentBody?.value ?? '';
+    if (!preview || !body.trim()) {
+      setText(lineCommentStatus, 'Resolve a selected file line and enter a comment body.');
+      return;
+    }
+    post({
+      type: 'postResolvedLineComment',
+      token: preview.token,
+      sha: preview.sha,
+      line: preview.line,
+      body,
+    });
+    return;
+  }
+  if (action === 'cancelResolvedLineComment') {
+    const token = button.dataset.value;
+    if (token) {
+      post({ type: 'cancelResolvedLineComment', token });
+    }
   }
 });
 
@@ -563,6 +639,16 @@ controls.get('post-comment-button')?.addEventListener('click', () => {
     sha: currentState.selectedRevision,
     body: commentBody.value,
   });
+});
+
+controls.get('resolve-line-comment-button')?.addEventListener('click', () => {
+  const sha = currentState?.selectedRevision;
+  const line = lineCommentLine?.valueAsNumber;
+  if (!sha || typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1) {
+    setText(lineCommentStatus, 'Enter a positive whole source line for the selected revision.');
+    return;
+  }
+  post({ type: 'resolveCommitLine', sha, line });
 });
 
 controls.get('prepare-commit-button')?.addEventListener('click', () => {

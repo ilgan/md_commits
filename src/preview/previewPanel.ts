@@ -112,6 +112,18 @@ function createPanelHtml(
       </div>
       <h3>Pull-request review comments</h3>
       <ol id="review-comments" class="comment-list"></ol>
+      <div class="comment-compose" aria-labelledby="line-comment-heading">
+        <h3 id="line-comment-heading">File/line commit comment</h3>
+        <p>Resolve a positive line in the selected commit’s file against GitHub’s new-side provider diff. Unchanged, binary, merge, unsupported, or incomplete diffs cannot be anchored.</p>
+        <p id="selected-file-path" class="pane-metadata"></p>
+        <label for="line-comment-line">Source line in selected revision</label>
+        <input id="line-comment-line" type="number" min="1" step="1" inputmode="numeric">
+        <button id="resolve-line-comment-button" type="button">Resolve selected file line</button>
+        <label for="line-comment-body">File/line comment body</label>
+        <textarea id="line-comment-body" rows="4" maxlength="10000"></textarea>
+        <p id="line-comment-status" role="status" aria-live="polite"></p>
+        <div id="line-comment-preview" class="line-comment-preview"></div>
+      </div>
       <div class="comment-compose">
         <p>Posting creates a commit-wide comment only; this preview cannot attach it to a file or row. No source line is sent as a diff position.</p>
         <label for="comment-body">New commit-wide comment (not saved until you confirm)</label>
@@ -367,6 +379,39 @@ export class PreviewPanel implements vscode.Disposable {
       case 'postCommitComment':
         await this.confirmAndPostComment(message.sha, message.body, message.revision);
         return;
+      case 'resolveCommitLine': {
+        const session = this.session;
+        const panelRequestId = this.context.requestId;
+        session.report('Resolving the selected line against GitHub’s provider diff…');
+        await this.refresh();
+        if (
+          this.disposed ||
+          this.session !== session ||
+          this.context.requestId !== panelRequestId ||
+          message.revision !== session.activeRevision ||
+          message.sha !== session.currentSelectedRevision
+        ) {
+          return;
+        }
+        await session.resolveSelectedLineComment(message.sha, message.line);
+        if (this.session === session && this.context.requestId === panelRequestId) {
+          await this.refresh();
+        }
+        return;
+      }
+      case 'postResolvedLineComment':
+        await this.confirmAndPostResolvedLineComment(
+          message.token,
+          message.sha,
+          message.line,
+          message.body,
+          message.revision,
+        );
+        return;
+      case 'cancelResolvedLineComment':
+        this.session.cancelResolvedLineComment(message.token);
+        await this.refresh();
+        return;
       case 'prepareCommit': {
         const result = await this.session.prepareCommit(
           message.message,
@@ -525,6 +570,71 @@ export class PreviewPanel implements vscode.Disposable {
       }
     } finally {
       this.postingComment = false;
+    }
+  }
+
+  private async confirmAndPostResolvedLineComment(
+    token: string,
+    sha: string,
+    line: number,
+    body: string,
+    revision: string,
+  ): Promise<void> {
+    const session = this.session;
+    const panelRequestId = this.context.requestId;
+    const preview = session.pendingLineCommentPreview;
+    if (
+      !preview ||
+      preview.token !== token ||
+      preview.sha.toLowerCase() !== sha.toLowerCase() ||
+      preview.line !== line ||
+      sha !== session.currentSelectedRevision ||
+      body.length > 10_000 ||
+      !body.trim()
+    ) {
+      session.cancelResolvedLineComment(token);
+      session.report('The resolved file/line context is stale; resolve it again.');
+      await this.refresh();
+      return;
+    }
+
+    const target = preview.target;
+    const selection = await vscode.window.showWarningMessage(
+      `Post a file/line commit comment to ${target.owner}/${target.repo}?`,
+      {
+        modal: true,
+        detail:
+          `Target: ${target.owner}/${target.repo}\n` +
+          `Commit: ${preview.sha}\n` +
+          `File: ${preview.path}\n` +
+          `Selected commit new-side source line: ${preview.line}\n` +
+          `Resolved GitHub diff position: ${preview.position}\n\n` +
+          `Comment body:\n${body}`,
+      },
+      'Post file/line comment',
+    );
+    if (selection !== 'Post file/line comment') {
+      session.cancelResolvedLineComment(token);
+      await this.refresh();
+      return;
+    }
+    if (
+      this.disposed ||
+      this.session !== session ||
+      this.context.requestId !== panelRequestId ||
+      revision !== session.activeRevision ||
+      sha !== session.currentSelectedRevision ||
+      session.pendingLineCommentPreview?.token !== token
+    ) {
+      session.cancelResolvedLineComment(token);
+      session.report('The selected context changed; no line comment was posted.');
+      await this.refresh();
+      return;
+    }
+
+    await session.postResolvedLineComment(token, sha, line, body, true);
+    if (this.session === session && this.context.requestId === panelRequestId) {
+      await this.refresh();
     }
   }
 

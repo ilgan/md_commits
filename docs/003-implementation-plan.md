@@ -44,9 +44,12 @@ src/
   extension.ts
   preview/previewPanel.ts
   preview/render.ts
+  preview/session.ts
   git/gitService.ts
   git/comparison.ts
   github/githubService.ts
+  github/commitDiff.ts
+  github/vscodeGitHub.ts
   shared/protocol.ts
   webview/main.ts
   webview/preview.css
@@ -54,6 +57,9 @@ tests/
   unit/comparison.test.ts
   unit/render.test.ts
   unit/github-service.test.ts
+  unit/github-line-comments.test.ts
+  unit/vscode-github.test.ts
+  unit/preview-session.test.ts
   unit/protocol.test.ts
   unit/git-service.test.ts
   integration/index.ts               # exports run() for VS Code test runner
@@ -160,5 +166,8 @@ The first entry records the original state; later entries supersede it. CI, real
 | 2026-12-12 | Local verification / coordinator | in progress | Integrated prototype | In `C:\repos\md_commits` on Windows, Node v25.8.2, npm 11.11.1, Git 2.41.0 and VS Code 1.150.0: `npm run typecheck && npm run lint && npm test` exited 0; 48 unit tests and 1 VS Code integration test passed. The VS Code test log also contained editor MCP policy-context warnings. | The integration test checks preview lifecycle, not interactive end-to-end actions. Node 22 CI, other platforms, accessibility, real GitHub and CI remain unverified. |
 | 2026-12-12 | VSIX check / coordinator | in progress | Local verification | Initial `npm run package -- --out markdown-history-preview-dev.vsix` failed due to relative README links; after correcting the README, the same command exited 0 with missing repository and license warnings. VS Code 1.150.0 installed it in isolated session directories, and `code --list-extensions --show-versions` listed `mdcommits.markdown-history-preview@0.0.1`. SHA-256: `CC99CB94A2D71F112275EA96F76EF25527DCC54D5810DF7A19400211AC3FBD6D`. | Installed activation and webview behavior were not checked; artifact is not release-approved. Publisher ID, repository metadata and license remain unresolved. Rebuild and revalidate after source changes. |
 | 2026-12-12 | File/line comment creation / GitHub agent | in progress | GitHub commit-diff position semantics | Research and mocked implementation requested. | Do not represent a source line as a GitHub diff position without an unambiguous provider-based mapping. No live posting authorized. |
+| 2026-12-12 | File/line comment creation / GitHub and preview agents | in progress | GitHub commit-diff position semantics | GitHub agent reports 27 mocked backend tests, typecheck and lint passed for provider-diff resolution and confirmed posting. | UI integration pending. New-side diff lines only; unsupported diff shapes fail explicitly. No live provider validation or writes. |
+| 2026-12-12 | File/line comment creation / preview agent | in progress | GitHub commit-diff position semantics | Agent reports UI integration and tests for cancellation, stale selection, unsupported diffs and uncertain writes. | Only unambiguous new-side lines in supported commit diffs are accepted; no live provider validation or writes. |
+| 2026-12-12 | Integrated verification / coordinator | in progress | Phases 1–5 | In `C:\repos\md_commits` on Windows, Node v25.8.2, npm 11.11.1, Git 2.41.0 and VS Code 1.150.0: `npm run typecheck && npm run lint && npm test` exited 0; 61 unit tests and 1 VS Code integration test passed. `npm run package -- --out markdown-history-preview-current.vsix` exited 0; isolated VS Code installation and extension listing succeeded. VSIX SHA-256: `8ECAEB0A5121CF3F1C2A1AAFA03875973F58CE4BDEB7C3270A0F732E5026BE5A`. | Packaging warns that repository metadata and a license are missing. Installed webview interaction, real GitHub, CI, Node 22, additional platforms and accessibility remain unverified. No release or remote write authorized. |
 
 Append an entry for each meaningful state change; preserve failed results and subsequent reruns. When a packet is blocked, identify the decision or dependency and do not mark the dependent phase verified.

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   adjacentHistory,
   compareRevisions,
@@ -13,11 +14,15 @@ import type {
   Comment,
   FailureCode,
   GitHubTarget,
+  LineCommentResolution,
+  LineFailureCode,
+  LinePostResult,
   PostResult,
   PullRequest,
   PullRequestDiscoveryResult,
   RepositoryAccess,
   ReadResult,
+  ResolveLineResult,
 } from '../github/githubService';
 import { renderMarkdown, type RenderedMarkdown } from './render';
 
@@ -26,6 +31,17 @@ export interface PreviewGitHubService {
   readCommitComments(sha: string): Promise<ReadResult>;
   discoverPullRequestsForCommit(sha: string): Promise<PullRequestDiscoveryResult>;
   readPullRequestReviewComments(number: number): Promise<ReadResult>;
+  resolveCommitLine(request: {
+    target: GitHubTarget;
+    sha: string;
+    path: string;
+    line: number;
+  }): Promise<ResolveLineResult>;
+  postCommitLineComment(request: {
+    confirmed: boolean;
+    resolution: LineCommentResolution;
+    body: string;
+  }): Promise<LinePostResult>;
   postCommitComment(request: {
     confirmed: boolean;
     target: GitHubTarget;
@@ -136,6 +152,15 @@ export interface PreviewSessionView {
   changesTruncated: boolean;
   contentError?: string;
   github: GitHubPanelView;
+  lineCommentPreview?: {
+    token: string;
+    target: GitHubTarget;
+    sha: string;
+    path: string;
+    line: number;
+    position: number;
+  };
+  lineCommentStatus?: string;
   commitPreview?: CommitPreview;
   notice?: string;
 }
@@ -143,6 +168,44 @@ export interface PreviewSessionView {
 const pageChangeLimit = 1000;
 const workspaceTrustMessage =
   'Trust this workspace, then reopen the preview to use Git history, GitHub access, or local commits.';
+
+interface PendingLineComment {
+  token: string;
+  access: RepositoryAccess;
+  resolution: LineCommentResolution;
+}
+
+function lineFailureMessage(error: LineFailureCode): string {
+  const messages: Record<LineFailureCode, string> = {
+    'missing-remote': 'This repository has no configured GitHub remote.',
+    'ambiguous-remote': 'The configured remotes do not identify one GitHub repository.',
+    'unsupported-remote': 'Only github.com repositories are supported.',
+    'discovery-failed': 'GitHub repository discovery failed.',
+    'invalid-request': 'The selected commit, file, or line changed; resolve it again.',
+    'authentication-canceled': 'GitHub sign-in was canceled.',
+    'authentication-denied': 'GitHub authorization is unavailable. Use the explicit sign-in action.',
+    'permission-denied': 'GitHub denied access to this repository or operation.',
+    'not-found': 'The GitHub repository or selected commit was not found.',
+    'rate-limited': 'GitHub rate-limited the request. Try again later.',
+    offline: 'GitHub could not be reached. Check the network and try again.',
+    'stale-anchor-or-invalid-comment': 'GitHub rejected the comment body or its anchor.',
+    unavailable: 'The GitHub operation is unavailable.',
+    'invalid-response': 'GitHub returned an invalid response.',
+    'pagination-limit': 'GitHub returned more pages than the supported limit.',
+    'uncertain-write': 'The comment outcome is uncertain. Check GitHub before retrying.',
+    'workspace-untrusted': workspaceTrustMessage,
+    'diff-changed': 'The provider diff changed after resolution. Resolve the line again.',
+    'resolution-used': 'This resolved line has already been used. Resolve it again.',
+    'diff-missing': 'The selected file is not present on the commit’s new side.',
+    'diff-truncated': 'The provider diff is incomplete or truncated; line placement is unsafe.',
+    'diff-ambiguous': 'The provider diff is ambiguous; line placement is unsafe.',
+    'diff-binary': 'Binary files cannot receive a source-line comment.',
+    'diff-merge-unsupported': 'Line comments on merge commits are unsupported.',
+    'diff-unsupported': 'This provider diff format cannot be mapped safely.',
+    'line-not-in-diff': 'This line is unchanged or absent from the selected commit’s diff.',
+  };
+  return messages[error];
+}
 
 function noGitHubData(access: RepositoryAccess): GitHubPanelView {
   return {
@@ -299,6 +362,8 @@ export class PreviewSessionController {
   private githubAccess: RepositoryAccess = 'public';
   private privateAccessConfirmed = false;
   private github = noGitHubData(this.githubAccess);
+  private pendingLineComment: PendingLineComment | undefined;
+  private lineCommentStatus: string | undefined;
   private workingText: string;
   private commitPreview: CommitPreview | undefined;
   private notice: string | undefined;
@@ -340,6 +405,10 @@ export class PreviewSessionController {
     return this.selectedEntry()?.revision;
   }
 
+  get currentSelectedPath(): string | undefined {
+    return this.selectedEntry()?.path;
+  }
+
   get repositoryRoot(): string | undefined {
     return this.options.git?.root;
   }
@@ -348,6 +417,21 @@ export class PreviewSessionController {
     return this.commitPreview
       ? structuredClone(this.commitPreview)
       : undefined;
+  }
+
+  get pendingLineCommentPreview(): PreviewSessionView['lineCommentPreview'] {
+    if (!this.pendingLineComment) {
+      return undefined;
+    }
+    const { resolution, token } = this.pendingLineComment;
+    return {
+      token,
+      target: { ...resolution.target },
+      sha: resolution.sha,
+      path: resolution.path,
+      line: resolution.line,
+      position: resolution.position,
+    };
   }
 
   async initialize(): Promise<void> {
@@ -383,6 +467,19 @@ export class PreviewSessionController {
       changes: [],
       changesTruncated: false,
       github: structuredClone(this.github),
+      ...(this.pendingLineComment
+        ? {
+            lineCommentPreview: {
+              token: this.pendingLineComment.token,
+              target: { ...this.pendingLineComment.resolution.target },
+              sha: this.pendingLineComment.resolution.sha,
+              path: this.pendingLineComment.resolution.path,
+              line: this.pendingLineComment.resolution.line,
+              position: this.pendingLineComment.resolution.position,
+            },
+          }
+        : {}),
+      ...(this.lineCommentStatus ? { lineCommentStatus: this.lineCommentStatus } : {}),
       ...(this.commitPreview ? { commitPreview: structuredClone(this.commitPreview) } : {}),
       ...(this.notice ? { notice: this.notice } : {}),
     };
@@ -550,6 +647,9 @@ export class PreviewSessionController {
     }
     this.githubAccess = access;
     this.privateAccessConfirmed = false;
+    this.generation += 1;
+    this.pendingLineComment = undefined;
+    this.lineCommentStatus = undefined;
     this.github = {
       ...noGitHubData(access),
       ...(access === 'private' ? { authorization: 'read' as const } : {}),
@@ -763,6 +863,174 @@ export class PreviewSessionController {
     return result;
   }
 
+  async resolveSelectedLineComment(
+    sha: string,
+    line: number,
+  ): Promise<{ status: 'resolved' } | { status: 'error'; message: string }> {
+    const requestGeneration = ++this.generation;
+    this.pendingLineComment = undefined;
+    this.lineCommentStatus = undefined;
+    const selected = this.selectedEntry();
+    if (
+      !this.workspaceTrusted() ||
+      !selected ||
+      selected.revision !== sha ||
+      !Number.isSafeInteger(line) ||
+      line < 1
+    ) {
+      this.lineCommentStatus = this.workspaceTrusted()
+        ? 'Select a committed revision and enter a positive source line.'
+        : workspaceTrustMessage;
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+    if (this.githubAccess === 'private' && !this.privateAccessConfirmed) {
+      this.github.authorization = 'read';
+      this.lineCommentStatus =
+        'Confirm private-repository access before resolving a GitHub diff line.';
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+
+    const access = this.githubAccess;
+    const github = await this.getGitHub(access);
+    if (!github) {
+      this.lineCommentStatus = 'GitHub service is unavailable.';
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+    const isCurrent = () =>
+      this.workspaceTrusted() &&
+      requestGeneration === this.generation &&
+      access === this.githubAccess &&
+      this.selectedEntry()?.revision === sha &&
+      this.selectedEntry()?.path === selected.path;
+    if (!isCurrent()) {
+      this.lineCommentStatus = 'The selected commit or file changed; resolve the line again.';
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+
+    const destination = await github.service.discoverTarget();
+    if (!('target' in destination)) {
+      this.lineCommentStatus = userFacingGitHubError(destination.error);
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+    if (!isCurrent()) {
+      this.lineCommentStatus = 'The selected commit or file changed; no line resolution was requested.';
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+    this.github.target = destination.target;
+    const result = await github.service.resolveCommitLine({
+      target: destination.target,
+      sha,
+      path: selected.path,
+      line,
+    });
+    if (!isCurrent()) {
+      this.lineCommentStatus = 'The selected commit or file changed; no line resolution was kept.';
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+    if (result.status === 'error') {
+      this.lineCommentStatus = lineFailureMessage(result.error);
+      if (result.error === 'authentication-denied') {
+        this.github.authorization = 'read';
+      }
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+
+    const resolution = result.resolution;
+    if (
+      resolution.target.host !== destination.target.host ||
+      resolution.target.owner.toLowerCase() !== destination.target.owner.toLowerCase() ||
+      resolution.target.repo.toLowerCase() !== destination.target.repo.toLowerCase() ||
+      resolution.sha.toLowerCase() !== sha.toLowerCase() ||
+      resolution.path !== selected.path ||
+      resolution.line !== line ||
+      !Number.isSafeInteger(resolution.position) ||
+      resolution.position < 1
+    ) {
+      this.lineCommentStatus = lineFailureMessage('invalid-response');
+      return { status: 'error', message: this.lineCommentStatus };
+    }
+    this.pendingLineComment = {
+      token: randomUUID(),
+      access,
+      resolution,
+    };
+    this.lineCommentStatus =
+      `Resolved ${selected.path}:${line} to GitHub diff position ${resolution.position}.`;
+    return { status: 'resolved' };
+  }
+
+  cancelResolvedLineComment(token: string): void {
+    if (this.pendingLineComment?.token !== token) {
+      return;
+    }
+    this.pendingLineComment = undefined;
+    this.lineCommentStatus = 'Line-comment confirmation canceled; no comment was posted.';
+  }
+
+  async postResolvedLineComment(
+    token: string,
+    sha: string,
+    line: number,
+    body: string,
+    confirmed: boolean,
+  ): Promise<LinePostResult> {
+    const pending = this.pendingLineComment;
+    if (
+      !this.workspaceTrusted() ||
+      confirmed !== true ||
+      !pending ||
+      pending.token !== token ||
+      pending.resolution.sha.toLowerCase() !== sha.toLowerCase() ||
+      pending.resolution.line !== line ||
+      pending.access !== this.githubAccess ||
+      this.selectedEntry()?.revision.toLowerCase() !== sha.toLowerCase() ||
+      this.selectedEntry()?.path !== pending.resolution.path ||
+      typeof body !== 'string' ||
+      body.length > 10_000 ||
+      !body.trim()
+    ) {
+      this.lineCommentStatus = !this.workspaceTrusted()
+        ? workspaceTrustMessage
+        : 'The resolved line is stale or invalid; resolve the selected line again.';
+      return { status: 'error', error: 'invalid-request' };
+    }
+    if (pending.access === 'private' && !this.privateAccessConfirmed) {
+      this.github.authorization = 'write';
+      this.lineCommentStatus =
+        'Confirm private-repository access before posting this line comment.';
+      return { status: 'error', error: 'permission-denied' };
+    }
+    const github = await this.getGitHub(pending.access);
+    if (
+      !github ||
+      !this.workspaceTrusted() ||
+      pending !== this.pendingLineComment ||
+      pending.access !== this.githubAccess ||
+      this.selectedEntry()?.revision.toLowerCase() !== sha.toLowerCase() ||
+      this.selectedEntry()?.path !== pending.resolution.path
+    ) {
+      this.lineCommentStatus = 'The resolved line is stale; no comment was posted.';
+      return { status: 'error', error: 'invalid-request' };
+    }
+
+    this.pendingLineComment = undefined;
+    const result = await github.service.postCommitLineComment({
+      confirmed: true,
+      resolution: pending.resolution,
+      body,
+    });
+    this.lineCommentStatus = result.status === 'posted'
+      ? `File/line comment posted to ${result.target.owner}/${result.target.repo} at ${pending.resolution.path}:${line}.`
+      : lineFailureMessage(result.error);
+    if (
+      result.status === 'error' &&
+      (result.error === 'authentication-denied' || result.error === 'permission-denied')
+    ) {
+      this.github.authorization = 'write';
+    }
+    return result;
+  }
+
   async postCommitComment(
     target: GitHubTarget,
     sha: string,
@@ -932,6 +1200,8 @@ export class PreviewSessionController {
     this.github = noGitHubData(this.githubAccess);
     this.commitPreview = undefined;
     this.notice = undefined;
+    this.pendingLineComment = undefined;
+    this.lineCommentStatus = undefined;
     if (incrementGeneration) {
       this.generation += 1;
     }

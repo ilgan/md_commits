@@ -7,8 +7,11 @@ import { changedLineView } from '../../src/preview/session';
 import type {
   Comment,
   GitHubTarget,
+  LineCommentResolution,
+  LinePostResult,
   PullRequestDiscoveryResult,
   ReadResult,
+  ResolveLineResult,
   RepositoryAccess,
 } from '../../src/github/githubService';
 import {
@@ -80,9 +83,13 @@ function harness(overrides: {
   pullRequests?: PullRequestDiscoveryResult;
   reviewResult?: ReadResult;
   remotesResult?: { target: GitHubTarget } | { error: 'missing-remote' };
+  lineResolutionResult?: ResolveLineResult;
+  linePostResult?: LinePostResult;
 } = {}) {
   const calls: string[] = [];
   const factoryAccesses: RepositoryAccess[] = [];
+  const lineResolutions: LineCommentResolution[] = [];
+  const linePostResolutions: LineCommentResolution[] = [];
   const service: PreviewGitHubService = {
     discoverTarget: async () => {
       calls.push('target');
@@ -118,6 +125,26 @@ function harness(overrides: {
         }
       );
     },
+    resolveCommitLine: async (request) => {
+      calls.push(`resolve:${request.sha}:${request.path}:${request.line}`);
+      if (overrides.lineResolutionResult) {
+        return overrides.lineResolutionResult;
+      }
+      const resolution: LineCommentResolution = {
+        target: request.target,
+        sha: request.sha,
+        path: request.path,
+        line: request.line,
+        position: 7,
+      };
+      lineResolutions.push(resolution);
+      return { status: 'resolved', resolution };
+    },
+    postCommitLineComment: async (request) => {
+      calls.push(`post-line:${request.confirmed}:${request.body}`);
+      linePostResolutions.push(request.resolution);
+      return overrides.linePostResult ?? { status: 'posted', target, id: 101 };
+    },
     postCommitComment: async (request) => {
       calls.push(
         `post:${request.target.owner}/${request.target.repo}:${request.sha}:${request.confirmed}`,
@@ -134,6 +161,8 @@ function harness(overrides: {
   return {
     calls,
     factoryAccesses,
+    lineResolutions,
+    linePostResolutions,
     factory: async (access: RepositoryAccess) => {
       factoryAccesses.push(access);
       return { service, authentication };
@@ -492,5 +521,122 @@ test('commit preview requires confirmation and commits only staged content', asy
     const view = await session.view();
     assert.equal(view.selectedRevision, result.revision);
     assert.match(view.notice ?? '', /Nothing was pushed and no comment was posted/);
+  });
+});
+
+test('resolves file lines through the provider and posts only the retained confirmed handle', async () => {
+  await withRepo(async (repo) => {
+    repo.write('doc.md', '# First\n');
+    repo.commit('first');
+    repo.write('doc.md', '# Second\n');
+    const selected = repo.commit('second');
+    const harnessState = harness();
+    const session = await makeSession(repo, 'working\n', harnessState.factory);
+    await session.initialize();
+
+    const resolved = await session.resolveSelectedLineComment(selected, 1);
+    assert.deepEqual(resolved, { status: 'resolved' });
+    assert.ok(harnessState.calls.includes(`resolve:${selected}:doc.md:1`));
+    const view = await session.view();
+    assert.deepEqual(view.lineCommentPreview, {
+      token: view.lineCommentPreview?.token,
+      target,
+      sha: selected,
+      path: 'doc.md',
+      line: 1,
+      position: 7,
+    });
+
+    const token = view.lineCommentPreview?.token;
+    assert.ok(token);
+    session.cancelResolvedLineComment(token);
+    assert.match((await session.view()).lineCommentStatus ?? '', /canceled/i);
+    assert.equal(harnessState.linePostResolutions.length, 0);
+
+    assert.deepEqual(
+      await session.resolveSelectedLineComment(selected, 1),
+      { status: 'resolved' },
+    );
+    const pending = session.pendingLineCommentPreview;
+    assert.ok(pending);
+    const posted = await session.postResolvedLineComment(
+      pending.token,
+      selected,
+      1,
+      'A line-specific note',
+      true,
+    );
+    assert.deepEqual(posted, { status: 'posted', target, id: 101 });
+    assert.equal(harnessState.linePostResolutions[0], harnessState.lineResolutions[1]);
+    assert.equal(harnessState.calls.includes('post-line:true:A line-specific note'), true);
+    assert.match((await session.view()).lineCommentStatus ?? '', /doc\.md:1/);
+  });
+});
+
+test('line-comment resolution failures and stale selections never post', async () => {
+  await withRepo(async (repo) => {
+    repo.write('doc.md', 'first\n');
+    repo.commit('first');
+    repo.write('doc.md', 'second\n');
+    const selected = repo.commit('second');
+    const truncated = harness({
+      lineResolutionResult: { status: 'error', error: 'diff-truncated' },
+    });
+    const session = await makeSession(repo, 'working\n', truncated.factory);
+    await session.initialize();
+
+    const failed = await session.resolveSelectedLineComment(selected, 1);
+    assert.equal(failed.status, 'error');
+    assert.match(failed.message, /incomplete or truncated/);
+    assert.equal(truncated.linePostResolutions.length, 0);
+
+    const usable = harness();
+    const nextSession = await makeSession(repo, 'working\n', usable.factory);
+    await nextSession.initialize();
+    assert.deepEqual(
+      await nextSession.resolveSelectedLineComment(selected, 1),
+      { status: 'resolved' },
+    );
+    const pending = nextSession.pendingLineCommentPreview;
+    assert.ok(pending);
+    assert.equal(nextSession.selectOlder(), true);
+    const stale = await nextSession.postResolvedLineComment(
+      pending.token,
+      selected,
+      1,
+      'stale comment',
+      true,
+    );
+    assert.deepEqual(stale, { status: 'error', error: 'invalid-request' });
+    assert.equal(usable.linePostResolutions.length, 0);
+  });
+});
+
+test('reports uncertain line-comment writes without retrying the single-use resolution', async () => {
+  await withRepo(async (repo) => {
+    repo.write('doc.md', 'content\n');
+    const selected = repo.commit('initial');
+    const harnessState = harness({
+      linePostResult: { status: 'error', error: 'uncertain-write' },
+    });
+    const session = await makeSession(repo, 'working\n', harnessState.factory);
+    await session.initialize();
+    assert.deepEqual(
+      await session.resolveSelectedLineComment(selected, 1),
+      { status: 'resolved' },
+    );
+    const pending = session.pendingLineCommentPreview;
+    assert.ok(pending);
+    const result = await session.postResolvedLineComment(
+      pending.token,
+      selected,
+      1,
+      'possibly posted',
+      true,
+    );
+    assert.deepEqual(result, { status: 'error', error: 'uncertain-write' });
+    assert.match((await session.view()).lineCommentStatus ?? '', /outcome is uncertain/);
+    assert.equal(session.pendingLineCommentPreview, undefined);
+    assert.equal(harnessState.linePostResolutions.length, 1);
   });
 });

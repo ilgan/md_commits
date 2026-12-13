@@ -1,7 +1,7 @@
 {
   "name": "markdown-history-preview",
   "displayName": "Markdown History Preview",
-  "description": "A VS Code Markdown history preview extension scaffold.",
+  "description": "Preview Markdown with Git history and optional GitHub comments.",
   "version": "0.0.1",
   "publisher": "mdcommits",
   "license": "UNLICENSED",

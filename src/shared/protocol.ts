@@ -87,6 +87,25 @@ export interface PostCommitCommentMessage extends RequestEnvelope {
   body: string;
 }
 
+export interface ResolveCommitLineMessage extends RequestEnvelope {
+  type: 'resolveCommitLine';
+  sha: string;
+  line: number;
+}
+
+export interface PostResolvedLineCommentMessage extends RequestEnvelope {
+  type: 'postResolvedLineComment';
+  token: string;
+  sha: string;
+  line: number;
+  body: string;
+}
+
+export interface CancelResolvedLineCommentMessage extends RequestEnvelope {
+  type: 'cancelResolvedLineComment';
+  token: string;
+}
+
 export type HostMessage = PanelStateMessage;
 export type WebviewMessage =
   | ReadyMessage
@@ -100,7 +119,10 @@ export type WebviewMessage =
   | AuthorizeGitHubMessage
   | PrepareCommitMessage
   | ConfirmCommitMessage
-  | PostCommitCommentMessage;
+  | PostCommitCommentMessage
+  | ResolveCommitLineMessage
+  | PostResolvedLineCommentMessage
+  | CancelResolvedLineCommentMessage;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -188,6 +210,24 @@ export function isWebviewMessage(value: unknown): value is WebviewMessage {
         /^[a-f\d]{40}$/i.test(value.sha) &&
         isString(value.body, 10_000)
       );
+    case 'resolveCommitLine':
+      return (
+        typeof value.sha === 'string' &&
+        /^[a-f\d]{40}$/i.test(value.sha) &&
+        Number.isSafeInteger(value.line) &&
+        (value.line as number) > 0
+      );
+    case 'postResolvedLineComment':
+      return (
+        isNonEmptyString(value.token, 128) &&
+        typeof value.sha === 'string' &&
+        /^[a-f\d]{40}$/i.test(value.sha) &&
+        Number.isSafeInteger(value.line) &&
+        (value.line as number) > 0 &&
+        isString(value.body, 10_000)
+      );
+    case 'cancelResolvedLineComment':
+      return isNonEmptyString(value.token, 128);
     default:
       return false;
   }
@@ -334,6 +374,20 @@ function isCommitPreview(value: unknown): value is CommitPreview {
   );
 }
 
+function isLineCommentPreview(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.token, 128) &&
+    isTarget(value.target) &&
+    /^[a-f\d]{40}$/i.test(String(value.sha ?? '')) &&
+    isNonEmptyString(value.path, 1024) &&
+    Number.isSafeInteger(value.line) &&
+    (value.line as number) > 0 &&
+    Number.isSafeInteger(value.position) &&
+    (value.position as number) > 0
+  );
+}
+
 function isSessionView(value: unknown): value is PreviewSessionView {
   if (
     !isRecord(value) ||
@@ -364,6 +418,10 @@ function isSessionView(value: unknown): value is PreviewSessionView {
   return (
     (value.historyError === undefined || isString(value.historyError, 2048)) &&
     (value.contentError === undefined || isString(value.contentError, 2048)) &&
+    (value.lineCommentStatus === undefined ||
+      isString(value.lineCommentStatus, 2048)) &&
+    (value.lineCommentPreview === undefined ||
+      isLineCommentPreview(value.lineCommentPreview)) &&
     (value.notice === undefined || isString(value.notice, 2048)) &&
     (value.commitPreview === undefined || isCommitPreview(value.commitPreview))
   );
