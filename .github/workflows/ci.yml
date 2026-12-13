@@ -36,5 +36,8 @@ jobs:
           VSCODE_TEST_VERSION: 1.150.0
       - name: Package and inspect candidate VSIX
         run: npm run test:package
+      - name: Smoke-install candidate VSIX on Windows
+        if: runner.os == 'Windows'
+        run: node scripts/smoke-install.cjs artifacts/markdown-history-preview.vsix
       - name: Audit production dependency tree
         run: npm run audit:prod

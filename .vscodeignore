@@ -12,7 +12,7 @@ tests/**
 node_modules/**
 *.ts
 *.mjs
-*.map
+**/*.map
 artifacts/**
 media/**/*.svg
 tsconfig*.json

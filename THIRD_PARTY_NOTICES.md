@@ -12,7 +12,7 @@ package and in the installed npm dependency tree.
 | `argparse` | 3.0.4 | PSF-2.0 |
 | `entities`, `linkify-it`, `mdurl`, `punycode.js`, `uc.micro` | locked versions | MIT or BSD-2-Clause as declared by each package |
 | `json-with-bigint` | 3.5.13 | MIT |
-| `content-type` | 3.0.0 | MIT |
+| `content-type` | 3.1.1 | MIT |
 | `universal-user-agent` | 7.0.3 | ISC |
 
 Build-time, test, and packaging dependencies are not bundled as extension

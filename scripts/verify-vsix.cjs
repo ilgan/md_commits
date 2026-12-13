@@ -14,11 +14,11 @@ const vsixPath = path.resolve(root, input);
 
 const expected = [
   'extension/package.json',
-  'extension/README.md',
-  'extension/LICENSE',
-  'extension/CHANGELOG.md',
-  'extension/PRIVACY.md',
-  'extension/THIRD_PARTY_NOTICES.md',
+  'extension/readme.md',
+  'extension/license.txt',
+  'extension/changelog.md',
+  'extension/privacy.md',
+  'extension/third_party_notices.md',
   'extension/media/icon.png',
   'extension/dist/extension.js',
   'extension/dist/webview.js',
@@ -27,7 +27,7 @@ const expected = [
 const forbidden = [
   /^extension\/(?:src|tests|scripts|docs|\.github|\.vscode)\//,
   /^extension\/node_modules\//,
-  /^extension\/\.*/,
+  /^extension\/\./,
   /^extension\/.*\.(?:ts|map)$/,
   /^extension\/.*\.vsix$/,
   /(?:token|credential|secret|private[-_]?key)/i,
@@ -70,7 +70,8 @@ async function main() {
   });
 
   const names = [...entries.keys()];
-  for (const required of expected) assert.ok(names.includes(required), `Missing ${required}`);
+  const normalizedNames = names.map((name) => name.toLowerCase());
+  for (const required of expected) assert.ok(normalizedNames.includes(required), `Missing ${required}`);
   for (const name of names) {
     assert.equal(forbidden.some((pattern) => pattern.test(name)), false, `Unexpected package entry: ${name}`);
   }
@@ -80,7 +81,7 @@ async function main() {
   await new Promise((resolve, reject) => {
     zipWithManifest.on('entry', async (entry) => {
       try {
-        if (entry.fileName === 'extension/package.json') {
+        if (entry.fileName.toLowerCase() === 'extension/package.json') {
           manifestBuffer = await readEntry(zipWithManifest, entry);
           zipWithManifest.readEntry();
         } else {
