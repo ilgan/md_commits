@@ -187,6 +187,31 @@ recorded manual evidence.
      exact commands, versions, test counts, exclusions and blockers are recorded
      in the evidence log before release review.
 
+7. **Remove commit-message connectors.**
+   - **Depends on:** the reviewed three-region layout.
+   - Keep the Markdown and commit-message pane visually independent.
+   - Remove connector SVG, path calculation, change-side metadata and resize
+     behavior from the preview.
+   - **Acceptance:** generated host markup and webview bundles contain no
+     connector layer or connector rendering code; responsive layout is unaffected.
+
+8. **Simplify the commit-message pane.**
+   - **Depends on:** phase 5.
+   - Show only the commit author's name and the full commit message in the
+     right pane. Remove commit IDs, dates, primary/secondary labels, headings,
+     and other commit metadata from the pane while retaining them in dropdown
+     options where selection requires distinction.
+   - **Acceptance:** DOM and integration assertions contain author and message
+     only; the pane contains no ID, date, subject labels or GitHub/comment data.
+
+9. **Validate granular inline changes and simplified messages.**
+   - **Depends on:** phases 7–8 and the local testing guide.
+   - Test contractions, punctuation, character, word and line changes; preserve
+     unchanged surrounding sentences. Test multiline messages, Unicode names,
+     responsive stacking, themes and keyboard/screen-reader behavior.
+   - **Acceptance:** only changed spans are marked at their exact position, the
+     rest of the paragraph is neutral, and connector markup is absent.
+
 ## Historical/general work packets
 
 The following packets preserve prior implementation and release planning. They
@@ -284,6 +309,7 @@ The first entry records the original state; later entries supersede it. CI, real
 | — | 1.1–6.4 / unassigned | not started | See each packet | None run | Resolve applicable decisions and assign ownership before work. |
 | 2026-12-12 | 1.1–1.3 / phase-one agent | in progress | Initial toolchain selection | Verification pending | Creating scaffold and local test infrastructure; CI execution and later phases not yet verified. |
 | 2026-12-13 | Revised phases 1–6 / implementation agent | automated complete; manual pending | Revised current-branch preview requirements | `npm run lint`, `npm run typecheck`, `npm run build`, 71 unit tests and 1 VS Code extension-host integration test passed. Added sibling-branch, detached-HEAD, stale-branch, two-dropdown, full-message and excluded-DOM/package assertions. | Manual keyboard, screen-reader, visual/theme, zoom and final desktop evidence remain before release review. |
+| 2026-12-13 | Revised phases 7–9 / implementation agent | automated complete; manual pending | Connector removal and granular inline marking | Removed connector SVG/path code and added a plain-paragraph fast diff for contractions, punctuation and character edits. `npm test` passed 76 unit tests and 1 extension-host test. The message pane remains author/message-only. | Final manual visual, zoom, theme and screen-reader evidence remains. |
 | 2026-12-12 | Product decisions / user | verified | None | User selected both GitHub comment types for reading, commit comments for posting, staged-only commits, and adjacent file history with rename following. | Resolve remaining environment and detailed behavior decisions during implementation. |
 | 2026-12-12 | 1.1–1.3 / phase-one agent | in progress | Toolchain selection | Agent reports Windows Node v25.8.2, npm 11.11.1, Git 2.41.0; `npm ci`, typecheck, lint, build and `npm test` passed (2 unit passes, 4 TODO, 1 VS Code smoke). Failure/zero-test checks exited 1; temporary VSIX packaged successfully. | CI not run; verify reported results independently before marking phase verified. VS Code engine ^1.150.0 and publisher ID are provisional. |
 | 2026-12-12 | 2.1–2.4 / preview agent; 3.1–3.3 / Git agent; 4.1–4.2 / GitHub agent | in progress | Phase 1 scaffold; approved product decisions | No component verification yet. | Independent components assigned exclusive files; integration and later decision gates remain outstanding. |

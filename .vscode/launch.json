@@ -6,10 +6,9 @@
       "type": "extensionHost",
       "request": "launch",
       "args": [
-        "--new-window",
         "--extensionDevelopmentPath=${workspaceFolder}",
         "--disable-extensions",
-        "${workspaceFolder}"
+        "C:\\repos\\autoshop"
       ],
       "outFiles": [
         "${workspaceFolder}/dist/**/*.js"

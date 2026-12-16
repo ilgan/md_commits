@@ -60,10 +60,21 @@ suite('extension preview lifecycle', () => {
       assert.match(bundledHost, /id="primary-select"/);
       assert.match(bundledHost, /id="secondary-select"/);
       assert.match(bundledHost, /id="commit-messages"/);
+      assert.match(bundledHost, /id="comments-panel"/);
+      assert.match(bundledHost, /id="comments-filter"/);
+      assert.match(bundledHost, /id="comments-mode"/);
+      assert.match(bundledHost, /id="commit-previous"/);
+      assert.match(bundledHost, /id="commit-next"/);
+      assert.doesNotMatch(bundledHost, /id="comments-previous"/);
+      assert.doesNotMatch(bundledHost, /id="comments-next"/);
+      assert.doesNotMatch(bundledHost, /commit-connector-layer/);
       assert.doesNotMatch(bundledHost, /id="github-heading"/);
       assert.doesNotMatch(bundledHost, /id="commit-heading"/);
       assert.doesNotMatch(bundledWebview, /load-comments-button/);
       assert.doesNotMatch(bundledWebview, /prepare-commit-button/);
+      assert.doesNotMatch(bundledWebview, /commit-connector/);
+      assert.doesNotMatch(bundledWebview, /entry\?\.authoredAt/);
+      assert.doesNotMatch(bundledWebview, /entry\?\.revision/);
 
       const sourcePath = path.join(
         extension.extensionPath,

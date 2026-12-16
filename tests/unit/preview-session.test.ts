@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { GitService } from '../../src/git/gitService';
 import { changedLineView } from '../../src/preview/session';
@@ -32,6 +34,7 @@ function makeSession(
   repo: TestRepository,
   workingText: string,
   githubFactory?: PreviewGitHubFactory,
+  sidecarDirectory?: string,
 ): Promise<PreviewSessionController> {
   return GitService.open(repo.root).then(
     (git) =>
@@ -39,6 +42,7 @@ function makeSession(
         documentUri: 'file:///fixture/doc.md',
         workingPath: 'doc.md',
         workingText,
+        ...(sidecarDirectory ? { sidecarDirectory } : {}),
         git,
         filePath: 'doc.md',
         githubFactory,
@@ -192,7 +196,7 @@ test('defaults to a selected pair from the current branch and preserves source t
 
     let view = await session.view();
     assert.equal(view.mode, 'comparison');
-    assert.match(view.panes[0].html, /remove this/);
+    assert.match(view.panes[0].html, /remove[\s\S]*this/);
     assert.doesNotMatch(view.panes[0].html, /Uncommitted working content/);
     session.updateWorkingText('# Live working edit\n');
     view = await session.view();
@@ -324,6 +328,9 @@ test('invalidates an open comparison when the current branch changes', async () 
     const stale = await session.view();
     assert.match(stale.historyError ?? '', /branch changed/i);
     assert.deepEqual(stale.panes, []);
+    assert.deepEqual(stale.history, []);
+    assert.equal(stale.selectedIndex, null);
+    assert.equal(stale.comparisonIndex, null);
   });
 });
 
@@ -682,5 +689,47 @@ test('reports uncertain line-comment writes without retrying the single-use reso
     assert.match((await session.view()).lineCommentStatus ?? '', /outcome is uncertain/);
     assert.equal(session.pendingLineCommentPreview, undefined);
     assert.equal(harnessState.linePostResolutions.length, 1);
+  });
+});
+
+test('persists local drafts, replies, resolution and safe anchor recalculation', async () => {
+  await withRepo(async (repo) => {
+    repo.write('doc.md', '# Heading\n\nRepeated repeated repeated\n');
+    repo.commit('initial');
+    const sidecarDirectory = await mkdtemp(path.join(tmpdir(), 'md-commits-local-'));
+    try {
+      const text = '# Heading\n\nRepeated repeated repeated\n';
+      const session = await makeSession(repo, text, undefined, sidecarDirectory);
+      await session.initialize();
+
+      const draft = session.createLocalDraftAtSelection(11, 19, text);
+      assert.ok(draft);
+      assert.equal(draft.comments[0].status, 'draft');
+      assert.equal(draft.anchor.state, 'anchored');
+      assert.equal(session.postLocalDraft(draft.id, 'Local note'), true);
+      assert.equal(session.replyToLocalThread(draft.id, 'A reply'), true);
+      assert.equal(session.resolveLocalThread(draft.id), true);
+      assert.equal(session.reopenLocalThread(draft.id), true);
+      assert.equal(session.setLocalCommentFilter('active'), true);
+      await session.persistLocalComments();
+
+      session.updateWorkingText('# Renamed\n\nRepeated repeated repeated\n');
+      const view = await session.view();
+      const entry = view.localComments.threads.find((thread) => thread.threadId === draft.id);
+      assert.ok(entry);
+      assert.equal(entry.threadStatus, 'active');
+      assert.equal(entry.sourceKind, 'local');
+      assert.equal(view.localComments.threads.some((thread) =>
+        thread.sourceKind === 'commit-text' && thread.provider === 'git'), true);
+
+      const reloaded = await makeSession(repo, '# Renamed\n\nRepeated repeated repeated\n', undefined, sidecarDirectory);
+      await reloaded.initialize();
+      const reloadedView = await reloaded.view();
+      assert.equal(reloadedView.localComments.threads.some((thread) =>
+        thread.threadId === draft.id && thread.status === 'active'), true);
+      assert.equal(reloadedView.localComments.author, 'Local Author');
+    } finally {
+      await rm(sidecarDirectory, { recursive: true, force: true });
+    }
   });
 });

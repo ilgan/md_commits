@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   adjacentHistory,
   compareRevisions,
@@ -68,6 +70,7 @@ export interface PreviewSessionOptions {
   documentUri: string;
   workingPath: string;
   workingText: string;
+  sidecarDirectory?: string;
   git?: GitService;
   filePath?: string;
   gitUnavailableMessage?: string;
@@ -140,6 +143,81 @@ export interface GitHubPanelView {
   notice?: string;
 }
 
+export type LocalAnchorState = 'anchored' | 'approximate' | 'unanchored';
+export type LocalThreadStatus = 'active' | 'resolved';
+export type LocalCommentStatus = 'draft' | 'active' | 'deleted';
+export type LocalCommentFilter = 'all' | 'active' | 'resolved';
+export type LocalCommentMode = 'list' | 'contextual';
+
+export interface LocalSourceAnchor {
+  kind: 'range' | 'insertion';
+  startOffset: number;
+  endOffset: number;
+  quotedText: string;
+  contextBefore: string;
+  contextAfter: string;
+  state: LocalAnchorState;
+  startLine: number | null;
+  endLine: number | null;
+  startCharacter: number | null;
+  endCharacter: number | null;
+  updatedAt: string;
+}
+
+export interface LocalCommentRecord {
+  id: string;
+  threadId: string;
+  inReplyToId: string | null;
+  author: string;
+  body: string;
+  status: LocalCommentStatus;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface LocalThreadRecord {
+  id: string;
+  documentUri: string;
+  status: LocalThreadStatus;
+  anchor: LocalSourceAnchor;
+  comments: LocalCommentRecord[];
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  reopenedAt: string | null;
+  deletedAt: string | null;
+}
+
+export interface LocalCommentView {
+  id: string;
+  threadId: string;
+  sourceKind: 'local' | 'commit-comment' | 'commit-text';
+  provider: 'local' | 'github' | 'git';
+  providerId: string | null;
+  inReplyToId: string | null;
+  author: string;
+  body: string;
+  status: LocalCommentStatus;
+  createdAt: string;
+  updatedAt: string;
+  anchor: LocalSourceAnchor;
+  threadStatus: LocalThreadStatus;
+  replyCount: number;
+  excerpt: string;
+  deletedAt: string | null;
+}
+
+export interface LocalCommentsPanelView {
+  author: string;
+  threads: LocalCommentView[];
+  filter: LocalCommentFilter;
+  mode: LocalCommentMode;
+  selectedThreadId: string | null;
+  draftThreadId: string | null;
+  notice?: string;
+}
+
 export interface PreviewSessionView {
   mode: 'working' | 'revision' | 'comparison';
   branch: string | null;
@@ -166,6 +244,7 @@ export interface PreviewSessionView {
   };
   lineCommentStatus?: string;
   commitPreview?: CommitPreview;
+  localComments: LocalCommentsPanelView;
   notice?: string;
 }
 
@@ -352,6 +431,174 @@ function commentView(comment: Comment, revision: string, path: string): CommentV
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown, maximumLength: number): value is string {
+  return typeof value === 'string' && value.length <= maximumLength;
+}
+
+interface LocalSidecar {
+  version: 1;
+  author: string;
+  threads: LocalThreadRecord[];
+}
+
+function localAnchorPosition(text: string, offset: number): { line: number; character: number } {
+  const bounded = Math.max(0, Math.min(text.length, offset));
+  const before = text.slice(0, bounded);
+  const lines = before.split(/\r\n|\r|\n/);
+  return { line: lines.length, character: lines[lines.length - 1].length };
+}
+
+function countOccurrences(text: string, needle: string): number {
+  if (!needle) return 0;
+  let count = 0;
+  let offset = 0;
+  while ((offset = text.indexOf(needle, offset)) >= 0) {
+    count++;
+    offset += Math.max(1, needle.length);
+  }
+  return count;
+}
+
+function findUniqueSubstring(text: string, needle: string): number | null {
+  if (!needle) return null;
+  const first = text.indexOf(needle);
+  return first >= 0 && text.indexOf(needle, first + 1) < 0 ? first : null;
+}
+
+function normalizedTokens(value: string): string[] {
+  return value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function plausibleApproximateMatch(text: string, anchor: LocalSourceAnchor): number | null {
+  const candidates = [
+    anchor.quotedText,
+    anchor.contextBefore.slice(-80),
+    anchor.contextAfter.slice(0, 80),
+  ].filter((value) => value.trim().length >= 8);
+  for (const candidate of candidates) {
+    const words = normalizedTokens(candidate).slice(0, 8);
+    if (words.length < 2) continue;
+    const positions: number[] = [];
+    const sourceWords = text.toLowerCase();
+    let search = sourceWords.indexOf(words[0]);
+    while (search >= 0) {
+      positions.push(search);
+      search = sourceWords.indexOf(words[0], search + 1);
+    }
+    if (positions.length === 1) {
+      return positions[0];
+    }
+  }
+  return null;
+}
+
+function recalculateAnchor(text: string, anchor: LocalSourceAnchor): LocalSourceAnchor {
+  const now = new Date().toISOString();
+  const updatePosition = (startOffset: number, endOffset: number, state: LocalAnchorState): LocalSourceAnchor => {
+    const start = localAnchorPosition(text, startOffset);
+    const end = localAnchorPosition(text, endOffset);
+    return {
+      ...anchor,
+      state,
+      startOffset,
+      endOffset,
+      startLine: start.line,
+      endLine: end.line,
+      startCharacter: start.character,
+      endCharacter: end.character,
+      updatedAt: now,
+    };
+  };
+
+  if (anchor.kind === 'range') {
+    if (anchor.quotedText) {
+      const count = countOccurrences(text, anchor.quotedText);
+      if (count === 1) {
+        const start = text.indexOf(anchor.quotedText);
+        return updatePosition(start, start + anchor.quotedText.length, 'anchored');
+      }
+    }
+    const approximate = plausibleApproximateMatch(text, anchor);
+    if (approximate !== null) {
+      return updatePosition(approximate, approximate + anchor.quotedText.length, 'approximate');
+    }
+    return updatePosition(anchor.startOffset, anchor.endOffset, 'unanchored');
+  }
+
+  const before = anchor.contextBefore;
+  const after = anchor.contextAfter;
+  if (before && after) {
+    const first = text.indexOf(before);
+    const afterIndex = text.indexOf(after, first + before.length);
+    if (first >= 0 && afterIndex >= 0 &&
+        text.indexOf(before, first + 1) < 0 &&
+        text.indexOf(after, afterIndex + 1) < 0) {
+      const offset = first + before.length;
+      return updatePosition(offset, offset, 'anchored');
+    }
+  }
+  if (!before && after) {
+    const exact = findUniqueSubstring(text, after);
+    if (exact !== null) return updatePosition(exact, exact, 'anchored');
+  }
+  if (before && !after) {
+    const exact = findUniqueSubstring(text, before);
+    if (exact !== null) {
+      const offset = exact + before.length;
+      return updatePosition(offset, offset, 'anchored');
+    }
+  }
+  const approximate = plausibleApproximateMatch(text, anchor);
+  if (approximate !== null) return updatePosition(approximate, approximate, 'approximate');
+  return updatePosition(anchor.startOffset, anchor.endOffset, 'unanchored');
+}
+
+function isLocalThreadRecord(value: unknown): value is LocalThreadRecord {
+  if (!isRecord(value)) return false;
+  const anchor = value.anchor;
+  return (
+    isString(value.id, 128) &&
+    isString(value.documentUri, 4096) &&
+    (value.status === 'active' || value.status === 'resolved') &&
+    isString(value.createdAt, 128) &&
+    isString(value.updatedAt, 128) &&
+    (value.resolvedAt === null || isString(value.resolvedAt, 128)) &&
+    (value.reopenedAt === null || isString(value.reopenedAt, 128)) &&
+    (value.deletedAt === null || isString(value.deletedAt, 128)) &&
+    isRecord(anchor) &&
+    (anchor.kind === 'range' || anchor.kind === 'insertion') &&
+    Number.isSafeInteger(anchor.startOffset) &&
+    Number.isSafeInteger(anchor.endOffset) &&
+    typeof anchor.quotedText === 'string' &&
+    typeof anchor.contextBefore === 'string' &&
+    typeof anchor.contextAfter === 'string' &&
+    ['anchored', 'approximate', 'unanchored'].includes(String(anchor.state)) &&
+    isString(anchor.updatedAt, 128) &&
+    Array.isArray(value.comments) &&
+    value.comments.length <= 10_000 &&
+    value.comments.every(isLocalCommentRecord)
+  );
+}
+
+function isLocalCommentRecord(value: unknown): value is LocalCommentRecord {
+  return (
+    isRecord(value) &&
+    isString(value.id, 128) &&
+    isString(value.threadId, 128) &&
+    (value.inReplyToId === null || isString(value.inReplyToId, 128)) &&
+    isString(value.author, 1024) &&
+    isString(value.body, 65_536) &&
+    (value.status === 'draft' || value.status === 'active' || value.status === 'deleted') &&
+    isString(value.createdAt, 128) &&
+    isString(value.updatedAt, 128) &&
+    (value.deletedAt === null || isString(value.deletedAt, 128))
+  );
+}
+
 export class PreviewSessionController {
   private readonly history: FileRevision[] = [];
   private selectedIndex: number | null = null;
@@ -374,6 +621,11 @@ export class PreviewSessionController {
   private commitPreview: CommitPreview | undefined;
   private notice: string | undefined;
   private generation = 0;
+  private localAuthor = 'Local Author';
+  private localThreads: LocalThreadRecord[] = [];
+  private localFilter: LocalCommentFilter = 'all';
+  private localMode: LocalCommentMode = 'list';
+  private selectedLocalThreadId: string | null = null;
 
   constructor(private readonly options: PreviewSessionOptions) {
     this.historyError = options.gitUnavailableMessage;
@@ -398,6 +650,8 @@ export class PreviewSessionController {
 
   updateWorkingText(text: string): void {
     this.workingText = text;
+    this.recalculateLocalAnchors();
+    void this.saveLocalSidecar();
   }
 
   get activeRevision(): string {
@@ -442,7 +696,10 @@ export class PreviewSessionController {
 
   async initialize(): Promise<void> {
     if (!this.initialized) {
-      this.initialized = this.loadHistory();
+      this.initialized = Promise.all([
+        this.loadHistory(),
+        this.loadLocalSidecar(),
+      ]).then(() => undefined);
     }
     await this.initialized;
   }
@@ -501,6 +758,7 @@ export class PreviewSessionController {
         : {}),
       ...(this.lineCommentStatus ? { lineCommentStatus: this.lineCommentStatus } : {}),
       ...(this.commitPreview ? { commitPreview: structuredClone(this.commitPreview) } : {}),
+      localComments: this.localCommentsView(),
       ...(this.notice ? { notice: this.notice } : {}),
     };
 
@@ -1194,6 +1452,463 @@ export class PreviewSessionController {
     this.notice = message;
   }
 
+  async persistLocalComments(): Promise<void> {
+    await this.saveLocalSidecar();
+  }
+
+  createLocalDraftAtSelection(
+    startOffset: number,
+    endOffset: number,
+    sourceText: string = this.workingText,
+  ): LocalThreadRecord | undefined {
+    const start = Math.max(0, Math.min(sourceText.length, startOffset));
+    const end = Math.max(start, Math.min(sourceText.length, endOffset));
+    const startPos = localAnchorPosition(sourceText, start);
+    const endPos = localAnchorPosition(sourceText, end);
+    const now = new Date().toISOString();
+    const anchor: LocalSourceAnchor = {
+      kind: 'range',
+      startOffset: start,
+      endOffset: end,
+      quotedText: sourceText.slice(start, end),
+      contextBefore: sourceText.slice(Math.max(0, start - 80), start),
+      contextAfter: sourceText.slice(end, Math.min(sourceText.length, end + 80)),
+      state: 'anchored',
+      startLine: startPos.line,
+      endLine: endPos.line,
+      startCharacter: startPos.character,
+      endCharacter: endPos.character,
+      updatedAt: now,
+    };
+    return this.createLocalDraft(anchor);
+  }
+
+  createLocalDraftAtInsertion(
+    offset: number,
+    sourceText: string = this.workingText,
+  ): LocalThreadRecord | undefined {
+    const bounded = Math.max(0, Math.min(sourceText.length, offset));
+    const position = localAnchorPosition(sourceText, bounded);
+    const now = new Date().toISOString();
+    const anchor: LocalSourceAnchor = {
+      kind: 'insertion',
+      startOffset: bounded,
+      endOffset: bounded,
+      quotedText: '',
+      contextBefore: sourceText.slice(Math.max(0, bounded - 80), bounded),
+      contextAfter: sourceText.slice(bounded, Math.min(sourceText.length, bounded + 80)),
+      state: 'anchored',
+      startLine: position.line,
+      endLine: position.line,
+      startCharacter: position.character,
+      endCharacter: position.character,
+      updatedAt: now,
+    };
+    return this.createLocalDraft(anchor);
+  }
+
+  createLocalDraft(anchor: LocalSourceAnchor): LocalThreadRecord | undefined {
+    if (
+      !Number.isSafeInteger(anchor.startOffset) ||
+      !Number.isSafeInteger(anchor.endOffset) ||
+      anchor.startOffset < 0 ||
+      anchor.endOffset < anchor.startOffset ||
+      (anchor.kind === 'range' && anchor.startOffset === anchor.endOffset)
+    ) {
+      return undefined;
+    }
+    const now = new Date().toISOString();
+    const anchorWithCurrentText = recalculateAnchor(this.workingText, { ...anchor, updatedAt: now });
+    const threadId = randomUUID();
+    const thread: LocalThreadRecord = {
+      id: threadId,
+      documentUri: this.options.documentUri,
+      status: 'active',
+      anchor: anchorWithCurrentText,
+      comments: [{
+        id: randomUUID(),
+        threadId,
+        inReplyToId: null,
+        author: this.localAuthor,
+        body: '',
+        status: 'draft',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      }],
+      createdAt: now,
+      updatedAt: now,
+      resolvedAt: null,
+      reopenedAt: null,
+      deletedAt: null,
+    };
+    this.localThreads.push(thread);
+    this.selectedLocalThreadId = threadId;
+    void this.saveLocalSidecar();
+    return structuredClone(thread);
+  }
+
+  postLocalDraft(threadId: string, body: string): boolean {
+    if (!threadId || typeof body !== 'string' || !body.trim() || body.length > 65_536) return false;
+    const thread = this.localThreads.find((candidate) => candidate.id === threadId && candidate.deletedAt === null);
+    if (!thread) return false;
+    const draft = thread.comments.find((comment) => comment.status === 'draft');
+    if (!draft) return false;
+    const now = new Date().toISOString();
+    draft.body = body.trim();
+    draft.status = 'active';
+    draft.updatedAt = now;
+    thread.updatedAt = now;
+    this.recalculateLocalAnchors();
+    void this.saveLocalSidecar();
+    return true;
+  }
+
+  cancelLocalDraft(threadId: string): boolean {
+    const thread = this.localThreads.find((candidate) => candidate.id === threadId);
+    if (!thread) return false;
+    const draft = thread.comments.find((comment) => comment.status === 'draft');
+    if (!draft) return false;
+    thread.deletedAt = new Date().toISOString();
+    draft.deletedAt = thread.deletedAt;
+    draft.status = 'deleted';
+    thread.updatedAt = thread.deletedAt;
+    if (this.selectedLocalThreadId === threadId) this.selectedLocalThreadId = null;
+    void this.saveLocalSidecar();
+    return true;
+  }
+
+  replyToLocalThread(threadId: string, body: string, inReplyToId: string | null = null): boolean {
+    if (!threadId || typeof body !== 'string' || !body.trim() || body.length > 65_536) return false;
+    const thread = this.localThreads.find((candidate) =>
+      candidate.id === threadId && candidate.deletedAt === null);
+    if (!thread) return false;
+    if (thread.comments.every((comment) => comment.status !== 'active')) return false;
+    const now = new Date().toISOString();
+    thread.comments.push({
+      id: randomUUID(),
+      threadId,
+      inReplyToId,
+      author: this.localAuthor,
+      body: body.trim(),
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+    thread.updatedAt = now;
+    void this.saveLocalSidecar();
+    return true;
+  }
+
+  editLocalComment(threadId: string, commentId: string, body: string): boolean {
+    if (typeof body !== 'string' || !body.trim() || body.length > 65_536) return false;
+    const thread = this.localThreads.find((candidate) => candidate.id === threadId);
+    const comment = thread?.comments.find((candidate) =>
+      candidate.id === commentId &&
+      candidate.status !== 'deleted' &&
+      candidate.author === this.localAuthor);
+    if (!thread || !comment) return false;
+    const now = new Date().toISOString();
+    comment.body = body.trim();
+    comment.updatedAt = now;
+    thread.updatedAt = now;
+    void this.saveLocalSidecar();
+    return true;
+  }
+
+  deleteLocalComment(threadId: string, commentId: string): boolean {
+    const thread = this.localThreads.find((candidate) => candidate.id === threadId);
+    const comment = thread?.comments.find((candidate) =>
+      candidate.id === commentId &&
+      candidate.status !== 'deleted' &&
+      candidate.author === this.localAuthor);
+    if (!thread || !comment) return false;
+    const now = new Date().toISOString();
+    comment.status = 'deleted';
+    comment.deletedAt = now;
+    comment.updatedAt = now;
+    const remaining = thread.comments.filter((candidate) => candidate.status !== 'deleted');
+    if (remaining.length === 0) {
+      thread.deletedAt = now;
+      thread.status = 'active';
+    }
+    thread.updatedAt = now;
+    this.recalculateLocalAnchors();
+    void this.saveLocalSidecar();
+    return true;
+  }
+
+  resolveLocalThread(threadId: string): boolean {
+    const thread = this.localThreads.find((candidate) =>
+      candidate.id === threadId && candidate.deletedAt === null);
+    if (!thread) return false;
+    const now = new Date().toISOString();
+    thread.status = 'resolved';
+    thread.resolvedAt = now;
+    thread.reopenedAt = null;
+    thread.updatedAt = now;
+    this.recalculateLocalAnchors();
+    void this.saveLocalSidecar();
+    return true;
+  }
+
+  reopenLocalThread(threadId: string): boolean {
+    const thread = this.localThreads.find((candidate) =>
+      candidate.id === threadId && candidate.deletedAt === null);
+    if (!thread) return false;
+    const now = new Date().toISOString();
+    thread.status = 'active';
+    thread.reopenedAt = now;
+    thread.updatedAt = now;
+    this.recalculateLocalAnchors();
+    void this.saveLocalSidecar();
+    return true;
+  }
+
+  setLocalCommentFilter(filter: LocalCommentFilter): boolean {
+    if (!['all', 'active', 'resolved'].includes(filter)) return false;
+    this.localFilter = filter;
+    return true;
+  }
+
+  setLocalCommentMode(mode: LocalCommentMode): boolean {
+    if (!['list', 'contextual'].includes(mode)) return false;
+    this.localMode = mode;
+    return true;
+  }
+
+  selectLocalThread(threadId: string): boolean {
+    if (!this.localThreads.some((thread) => thread.id === threadId && thread.deletedAt === null)) {
+      return false;
+    }
+    this.selectedLocalThreadId = threadId;
+    return true;
+  }
+
+  getLocalThread(threadId: string): LocalThreadRecord | undefined {
+    const thread = this.localThreads.find((candidate) =>
+      candidate.id === threadId && candidate.deletedAt === null);
+    return thread ? structuredClone(thread) : undefined;
+  }
+
+  navigateLocalComment(direction: 'next' | 'previous'): string | null {
+    const sourceThreads = this.localThreads
+      .filter((thread) => thread.deletedAt === null &&
+        thread.anchor.state !== 'unanchored' &&
+        thread.comments.some((comment) => comment.status === 'active'))
+      .sort((a, b) => (a.anchor.startOffset - b.anchor.startOffset));
+    if (sourceThreads.length === 0) return null;
+    const current = sourceThreads.findIndex((thread) => thread.id === this.selectedLocalThreadId);
+    const step = direction === 'next' ? 1 : -1;
+    const index = current < 0
+      ? (direction === 'next' ? 0 : sourceThreads.length - 1)
+      : (current + step + sourceThreads.length) % sourceThreads.length;
+    this.selectedLocalThreadId = sourceThreads[index].id;
+    return sourceThreads[index].id;
+  }
+
+  recalculateLocalAnchors(): void {
+    for (const thread of this.localThreads) {
+      thread.anchor = recalculateAnchor(this.workingText, thread.anchor);
+      thread.updatedAt = thread.anchor.updatedAt;
+    }
+  }
+
+  private localSidecarPath(): string | undefined {
+    if (!this.options.sidecarDirectory) return undefined;
+    const documentHash = createHash('sha256').update(this.options.documentUri).digest('hex');
+    return path.join(this.options.sidecarDirectory, `${documentHash}.json`);
+  }
+
+  private async loadLocalSidecar(): Promise<void> {
+    const sidecarPath = this.localSidecarPath();
+    if (!sidecarPath) return;
+    try {
+      const contents = await readFile(sidecarPath, 'utf8');
+      const parsed: unknown = JSON.parse(contents);
+      if (
+        !isRecord(parsed) ||
+        parsed.version !== 1 ||
+        typeof parsed.author !== 'string' ||
+        !Array.isArray(parsed.threads)
+      ) {
+        this.notice = 'The local comment sidecar was invalid and was ignored.';
+        return;
+      }
+      const threads = parsed.threads.filter(isLocalThreadRecord).filter((thread) =>
+        thread.documentUri === this.options.documentUri);
+      if (threads.length !== parsed.threads.length) {
+        this.notice = 'Some invalid local comment records were ignored.';
+      }
+      this.localAuthor = parsed.author.slice(0, 1024);
+      this.localThreads = threads;
+      this.recalculateLocalAnchors();
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') {
+        this.notice = 'The local comment sidecar could not be loaded.';
+      }
+    }
+  }
+
+  private async saveLocalSidecar(): Promise<void> {
+    const sidecarPath = this.localSidecarPath();
+    if (!sidecarPath) return;
+    try {
+      await mkdir(path.dirname(sidecarPath), { recursive: true });
+      const sidecar: LocalSidecar = {
+        version: 1,
+        author: this.localAuthor,
+        threads: this.localThreads,
+      };
+      const temporaryPath = `${sidecarPath}.tmp`;
+      await writeFile(temporaryPath, `${JSON.stringify(sidecar, null, 2)}\n`, {
+        encoding: 'utf8',
+        flag: 'w',
+        mode: 0o600,
+      });
+      await rename(temporaryPath, sidecarPath);
+    } catch {
+      this.notice = 'The local comment sidecar could not be saved.';
+    }
+  }
+
+  private localCommentsView(): LocalCommentsPanelView {
+    const threads = this.localThreads
+      .filter((thread) => thread.deletedAt === null)
+      .filter((thread) => this.localFilter === 'all' ||
+        (this.localFilter === 'active' && thread.status === 'active') ||
+        (this.localFilter === 'resolved' && thread.status === 'resolved'))
+      .sort((a, b) => a.anchor.startOffset - b.anchor.startOffset);
+    const views: LocalCommentView[] = threads.flatMap((thread) => {
+      const activeComments = thread.comments.filter((comment) => comment.status !== 'deleted');
+      if (activeComments.length === 0) return [];
+      const primary = activeComments.find((comment) => comment.status === 'active') ??
+        activeComments[0];
+      return [{
+        id: primary.id,
+        threadId: thread.id,
+        sourceKind: 'local',
+        provider: 'local',
+        providerId: primary.id,
+        inReplyToId: primary.inReplyToId,
+        author: primary.author,
+        body: primary.body,
+        status: primary.status,
+        createdAt: primary.createdAt,
+        updatedAt: primary.updatedAt,
+        anchor: structuredClone(thread.anchor),
+        threadStatus: thread.status,
+        replyCount: activeComments.filter((comment) =>
+          comment.status === 'active' && comment.id !== primary.id).length,
+        excerpt: thread.anchor.quotedText
+          ? thread.anchor.quotedText.slice(0, 160)
+          : thread.anchor.contextBefore.slice(-80) || '(insertion point)',
+        deletedAt: thread.deletedAt,
+      }];
+    });
+    if (this.localFilter !== 'resolved') {
+      const now = new Date().toISOString();
+      for (const entry of this.history) {
+        const anchor: LocalSourceAnchor = {
+          kind: 'insertion',
+          startOffset: 0,
+          endOffset: 0,
+          quotedText: '',
+          contextBefore: '',
+          contextAfter: '',
+          state: 'unanchored',
+          startLine: null,
+          endLine: null,
+          startCharacter: null,
+          endCharacter: null,
+          updatedAt: now,
+        };
+        const body = entry.message || entry.subject || '(commit message)';
+        views.push({
+          id: `git-text-${entry.revision}`,
+          threadId: `git-text-${entry.revision}`,
+          sourceKind: 'commit-text',
+          provider: 'git',
+          providerId: entry.revision,
+          inReplyToId: null,
+          author: entry.author || 'Unknown author',
+          body,
+          status: 'active',
+          createdAt: entry.authoredAt || now,
+          updatedAt: entry.authoredAt || now,
+          anchor,
+          threadStatus: 'active',
+          replyCount: 0,
+          excerpt: body.slice(0, 160),
+          deletedAt: null,
+        });
+      }
+      for (const comment of [
+        ...this.github.commitComments,
+        ...this.github.reviewComments,
+      ]) {
+        const line = comment.line ?? comment.originalLine ?? comment.startLine ?? comment.originalStartLine;
+        const startOffset = Math.max(0, (line ?? 1) - 1);
+        const anchor: LocalSourceAnchor = {
+          kind: line === null ? 'insertion' : 'range',
+          startOffset,
+          endOffset: startOffset,
+          quotedText: '',
+          contextBefore: '',
+          contextAfter: '',
+          state: comment.anchorState,
+          startLine: line,
+          endLine: line,
+          startCharacter: null,
+          endCharacter: null,
+          updatedAt: comment.createdAt,
+        };
+        const providerId = String(comment.id);
+        views.push({
+          id: `github-comment-${providerId}`,
+          threadId: `github-comment-${providerId}`,
+          sourceKind: 'commit-comment',
+          provider: 'github',
+          providerId,
+          inReplyToId: comment.inReplyToId === null ? null : String(comment.inReplyToId),
+          author: comment.author ?? 'Unknown author',
+          body: comment.body,
+          status: 'active',
+          createdAt: comment.createdAt,
+          updatedAt: comment.createdAt,
+          anchor,
+          threadStatus: 'active',
+          replyCount: 0,
+          excerpt: comment.body.slice(0, 160),
+          deletedAt: null,
+        });
+      }
+    }
+    if (this.localMode === 'contextual') {
+      const contextual = views.filter((entry) => entry.threadStatus === 'active');
+      const selected = contextual.find((entry) => entry.threadId === this.selectedLocalThreadId);
+      if (selected) {
+        views.splice(0, views.length, selected);
+      } else if (contextual.length > 0) {
+        views.splice(0, views.length, ...contextual.slice(0, 20));
+      } else {
+        views.splice(0, views.length);
+      }
+    }
+    return {
+      author: this.localAuthor,
+      threads: views,
+      filter: this.localFilter,
+      mode: this.localMode,
+      selectedThreadId: this.selectedLocalThreadId,
+      draftThreadId: this.localThreads.find((thread) =>
+        thread.deletedAt === null &&
+        thread.comments.some((comment) => comment.status === 'draft'))?.id ?? null,
+      ...(this.notice ? { notice: this.notice } : {}),
+    };
+  }
+
   private async loadHistory(): Promise<void> {
     if (!this.workspaceTrusted()) {
       this.historyError = workspaceTrustMessage;
@@ -1242,7 +1957,7 @@ export class PreviewSessionController {
     this.history.splice(0, this.history.length, ...entries.slice(0, 100));
     this.historyHasMore = result.hasMore || entries.length > 100;
     const index = selectedRevision
-      ? result.entries.findIndex((entry) => entry.revision === selectedRevision)
+      ? entries.findIndex((entry) => entry.revision === selectedRevision)
       : 0;
     this.selectedIndex =
       index >= 0 ? index : result.entries.length > 0 ? 0 : null;
@@ -1257,22 +1972,22 @@ export class PreviewSessionController {
   }
 
   private emptyStaleView(): PreviewSessionView {
-    const selected = this.selectedEntry();
     return {
       mode: this.mode,
       branch: this.branchState?.branch ?? null,
       canCommit: false,
       canUseGitHub: false,
-      history: this.history.map(itemView),
-      selectedIndex: this.selectedIndex,
-      comparisonIndex: this.comparisonIndex,
-      selectedRevision: selected?.revision ?? null,
-      historyHasMore: this.historyHasMore,
+      history: [],
+      selectedIndex: null,
+      comparisonIndex: null,
+      selectedRevision: null,
+      historyHasMore: false,
       historyError: this.historyError,
       panes: [],
       changes: [],
       changesTruncated: false,
       github: structuredClone(this.github),
+      localComments: this.localCommentsView(),
     };
   }
 

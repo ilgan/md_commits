@@ -24,7 +24,7 @@ export interface RenderedMarkdown {
 const markdown = new MarkdownIt({
   html: false,
   linkify: false,
-  breaks: false,
+  breaks: true,
   typographer: false,
 });
 

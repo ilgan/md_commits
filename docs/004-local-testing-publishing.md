@@ -31,9 +31,12 @@ Each must exit successfully; both test suites must report nonzero tests. `npm te
 
 ### Development-host troubleshooting
 
-The F5 launch configuration forces a new development-host window, opens the
-`md_commits` workspace in that window, and disables installed extensions while
-loading this extension. Restart the debug session after changing the
+The F5 launch configuration uses VS Code's extension-host launcher to create a
+development-host window, opens the `md_commits` workspace in that window, and
+disables installed extensions while loading this extension. Do not add
+`--new-window` to the extension-host arguments: the debug launcher already
+creates the host window, and the duplicate window flag can prevent startup.
+Restart the debug session after changing the
 configuration. If testing requires another installed extension, temporarily
 remove `--disable-extensions` from the launch arguments and restore it afterward.
 
@@ -68,7 +71,13 @@ Use automated assertions where available and record manual results separately:
   Inspect loading, success, empty and error states and responsive layouts:
   GitHub comments, comment controls, local staging/commit controls, and all
   other sections below the Markdown must be absent. The right column must
-  display only commit messages associated with the selected pair.
+  display only the committing author's name and full message associated with the
+  selected pair; commit IDs, dates and metadata labels must be absent there.
+- **Granular changes:** verify contractions, punctuation, single-character and
+  word edits mark only the changed spans. The deleted phrase is red and struck
+  through and the replacement is green directly at the same sentence position.
+  Unchanged surrounding text remains neutral. Verify no connector line or SVG
+  connector layer is present.
 - **Git and errors:** test missing Git, non-repository files, timeouts, canceled work, bounded large results, unavailable resources and Git errors. Verify Git is invoked without a shell and the preview never changes source. For the commit workflow, test staging policy, unrelated edits, unsaved buffers, changed index, detached HEAD, empty message, local failing hook and signing failure as applicable. Assert confirmed commits and their contents by ID; cancellation/failure preserves edits and causes no push.
 - **Comments and preview exclusion:** if underlying comment services remain in
   the repository, assert that preview host messages, generated HTML, controls,

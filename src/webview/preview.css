@@ -36,6 +36,22 @@ body {
   gap: 0.75rem;
 }
 
+.commit-navigation-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.commit-navigation-actions button,
+.comments-toolbar button {
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: 0;
+  cursor: pointer;
+}
+
 .commit-field label {
   display: block;
   margin-bottom: 0.25rem;
@@ -66,6 +82,7 @@ select:focus-visible {
 }
 
 .comparison-layout {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(15rem, 27%);
   gap: 1rem;
@@ -102,9 +119,8 @@ select:focus-visible {
   border-bottom: 1px solid var(--vscode-panel-border, currentColor);
 }
 
-.pane-metadata {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
+.commit-message h3 {
+  font-size: 0.95rem;
 }
 
 .commit-message-body {
@@ -219,6 +235,79 @@ select:focus-visible {
   text-align: start;
 }
 
+.comments-panel {
+  margin-top: 1rem;
+  border-top: 1px solid var(--vscode-panel-border, currentColor);
+  padding-top: 1rem;
+}
+
+.comments-toolbar,
+.comments-navigation,
+.local-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.comments-toolbar h2 {
+  margin: 0 auto 0 0;
+}
+
+.comments-toolbar select {
+  width: auto;
+}
+
+.comments-status,
+.local-comment-excerpt,
+.local-comment-anchor,
+.local-comment-replies {
+  color: var(--vscode-descriptionForeground);
+}
+
+.local-comment-thread {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--vscode-panel-border, currentColor);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.local-comment-thread.selected {
+  border-color: var(--vscode-focusBorder, currentColor);
+  box-shadow: 0 0 0 1px var(--vscode-focusBorder, currentColor);
+}
+
+.local-comment-thread:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: 2px;
+}
+
+.local-comment-thread h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.local-comment-thread textarea {
+  width: 100%;
+  min-height: 5rem;
+  resize: vertical;
+  color: var(--vscode-inputForeground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, currentColor));
+  font: inherit;
+}
+
+.local-comment-actions button,
+.comments-navigation button {
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: 0;
+  cursor: pointer;
+}
+
 .preview-content th {
   background: var(--vscode-editor-inactiveSelectionBackground);
 }
@@ -249,4 +338,5 @@ select:focus-visible {
   .comparison-secondary {
     color: CanvasText;
   }
+
 }

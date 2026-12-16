@@ -39,6 +39,14 @@ function panelState() {
     ],
     changes: [],
     changesTruncated: false,
+    localComments: {
+      author: 'Local Author',
+      threads: [],
+      filter: 'all',
+      mode: 'list',
+      selectedThreadId: null,
+      draftThreadId: null,
+    },
     github: {
       access: 'public',
       commitState: 'idle',
@@ -65,6 +73,22 @@ test('accepts complete request contexts and rejects malformed contexts', () => {
 
 test('accepts only explicit, schema-valid panel actions', () => {
   assert.equal(isWebviewMessage({ type: 'ready', ...envelope }), true);
+  assert.equal(isWebviewMessage({
+    type: 'postLocalComment',
+    ...envelope,
+    threadId: 'thread-1',
+    body: 'Local comment',
+  }), true);
+  assert.equal(isWebviewMessage({
+    type: 'setLocalCommentFilter',
+    ...envelope,
+    filter: 'resolved',
+  }), true);
+  assert.equal(isWebviewMessage({
+    type: 'navigateLocalComment',
+    ...envelope,
+    direction: 'next',
+  }), true);
   assert.equal(
     isWebviewMessage({ type: 'navigate', ...envelope, direction: 'older' }),
     true,

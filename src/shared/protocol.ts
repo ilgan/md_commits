@@ -116,6 +116,52 @@ export interface CancelResolvedLineCommentMessage extends RequestEnvelope {
   token: string;
 }
 
+export interface LocalCommentThreadMessage extends RequestEnvelope {
+  type: 'selectLocalThread' | 'resolveLocalThread' | 'reopenLocalThread' | 'cancelLocalDraft';
+  threadId: string;
+}
+
+export interface SetLocalCommentFilterMessage extends RequestEnvelope {
+  type: 'setLocalCommentFilter';
+  filter: 'all' | 'active' | 'resolved';
+}
+
+export interface SetLocalCommentModeMessage extends RequestEnvelope {
+  type: 'setLocalCommentMode';
+  mode: 'list' | 'contextual';
+}
+
+export interface NavigateLocalCommentMessage extends RequestEnvelope {
+  type: 'navigateLocalComment';
+  direction: 'next' | 'previous';
+}
+
+export interface PostLocalCommentMessage extends RequestEnvelope {
+  type: 'postLocalComment';
+  threadId: string;
+  body: string;
+}
+
+export interface ReplyLocalCommentMessage extends RequestEnvelope {
+  type: 'replyLocalComment';
+  threadId: string;
+  inReplyToId: string | null;
+  body: string;
+}
+
+export interface EditLocalCommentMessage extends RequestEnvelope {
+  type: 'editLocalComment';
+  threadId: string;
+  commentId: string;
+  body: string;
+}
+
+export interface DeleteLocalCommentMessage extends RequestEnvelope {
+  type: 'deleteLocalComment';
+  threadId: string;
+  commentId: string;
+}
+
 export type HostMessage = PanelStateMessage;
 export type WebviewMessage =
   | ReadyMessage
@@ -134,7 +180,15 @@ export type WebviewMessage =
   | PostCommitCommentMessage
   | ResolveCommitLineMessage
   | PostResolvedLineCommentMessage
-  | CancelResolvedLineCommentMessage;
+  | CancelResolvedLineCommentMessage
+  | LocalCommentThreadMessage
+  | SetLocalCommentFilterMessage
+  | SetLocalCommentModeMessage
+  | NavigateLocalCommentMessage
+  | PostLocalCommentMessage
+  | ReplyLocalCommentMessage
+  | EditLocalCommentMessage
+  | DeleteLocalCommentMessage;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -242,6 +296,34 @@ export function isWebviewMessage(value: unknown): value is WebviewMessage {
       );
     case 'cancelResolvedLineComment':
       return isNonEmptyString(value.token, 128);
+    case 'selectLocalThread':
+    case 'resolveLocalThread':
+    case 'reopenLocalThread':
+    case 'cancelLocalDraft':
+      return isNonEmptyString(value.threadId, 128);
+    case 'setLocalCommentFilter':
+      return value.filter === 'all' || value.filter === 'active' || value.filter === 'resolved';
+    case 'setLocalCommentMode':
+      return value.mode === 'list' || value.mode === 'contextual';
+    case 'navigateLocalComment':
+      return value.direction === 'next' || value.direction === 'previous';
+    case 'postLocalComment':
+      return isNonEmptyString(value.threadId, 128) &&
+        isString(value.body, 65_536) &&
+        value.body.trim().length > 0;
+    case 'replyLocalComment':
+      return isNonEmptyString(value.threadId, 128) &&
+        (value.inReplyToId === null || isString(value.inReplyToId, 128)) &&
+        isString(value.body, 65_536) &&
+        value.body.trim().length > 0;
+    case 'editLocalComment':
+      return isNonEmptyString(value.threadId, 128) &&
+        isNonEmptyString(value.commentId, 128) &&
+        isString(value.body, 65_536) &&
+        value.body.trim().length > 0;
+    case 'deleteLocalComment':
+      return isNonEmptyString(value.threadId, 128) &&
+        isNonEmptyString(value.commentId, 128);
     default:
       return false;
   }
@@ -403,6 +485,43 @@ function isLineCommentPreview(value: unknown): boolean {
   );
 }
 
+function isLocalAnchor(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    (value.kind === 'range' || value.kind === 'insertion') &&
+    Number.isSafeInteger(value.startOffset) &&
+    (value.startOffset as number) >= 0 &&
+    Number.isSafeInteger(value.endOffset) &&
+    (value.endOffset as number) >= (value.startOffset as number) &&
+    isString(value.quotedText, 65_536) &&
+    isString(value.contextBefore, 4096) &&
+    isString(value.contextAfter, 4096) &&
+    ['anchored', 'approximate', 'unanchored'].includes(String(value.state))
+  );
+}
+
+function isLocalCommentsView(value: unknown): boolean {
+  if (!isRecord(value) || !isString(value.author, 1024)) return false;
+  if (!['all', 'active', 'resolved'].includes(String(value.filter))) return false;
+  if (!['list', 'contextual'].includes(String(value.mode))) return false;
+  if (!Array.isArray(value.threads) || value.threads.length > 10_000) return false;
+  return value.threads.every((thread) =>
+    isRecord(thread) &&
+    isNonEmptyString(thread.id, 128) &&
+    isNonEmptyString(thread.threadId, 128) &&
+    ['local', 'commit-comment', 'commit-text'].includes(String(thread.sourceKind)) &&
+    ['local', 'github', 'git'].includes(String(thread.provider)) &&
+    (thread.providerId === null || isString(thread.providerId, 256)) &&
+    isString(thread.author, 1024) &&
+    isString(thread.body, 65_536) &&
+    (thread.status === 'draft' || thread.status === 'active' || thread.status === 'deleted') &&
+    isLocalAnchor(thread.anchor) &&
+    (thread.threadStatus === 'active' || thread.threadStatus === 'resolved') &&
+    Number.isSafeInteger(thread.replyCount) &&
+    (thread.replyCount as number) >= 0 &&
+    isString(thread.excerpt, 4096));
+}
+
 function isSessionView(value: unknown): value is PreviewSessionView {
   if (
     !isRecord(value) ||
@@ -432,7 +551,8 @@ function isSessionView(value: unknown): value is PreviewSessionView {
     value.changes.length > 1000 ||
     !value.changes.every(isChangedLine) ||
     typeof value.changesTruncated !== 'boolean' ||
-    !isGitHubView(value.github)
+    !isGitHubView(value.github) ||
+    !isLocalCommentsView(value.localComments)
   ) {
     return false;
   }

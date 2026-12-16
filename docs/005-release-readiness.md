@@ -64,6 +64,11 @@ From a clean checkout:
   right-side commit-message column.
 - [ ] Navigation has one primary and one secondary commit dropdown; no
   Previous/Next or go-back control is present.
+- [ ] No connector line appears between Markdown and commit messages. Small
+  punctuation, contraction, character and word edits mark only changed spans
+  at their exact position; unchanged content stays neutral.
+- [ ] Each right-pane card contains only the committing author's name and full
+  message, with no commit ID, date or metadata labels.
 - [ ] Both dropdowns and comparisons are restricted to commits on the same
   current branch, including after branch changes.
 - [ ] GitHub comments, local commit controls, and all other below-Markdown

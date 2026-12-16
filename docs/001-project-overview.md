@@ -22,10 +22,23 @@ The revised preview implementation is complete for the automated scope as of
 | 4. Focused three-region layout | Complete | The webview contains navigation, one Markdown comparison, and the right commit-message column. GitHub and local-commit sections are absent. | Integration bundle assertions reject the removed section IDs and controls. |
 | 5. Commit-message column | Complete | Primary and secondary columns show full multiline commit messages, author, date, abbreviated ID, and current-HEAD indication. | Git fixture verifies multiline/Unicode messages; rendering tests and type checks pass. |
 | 6. Complete validation | Automated complete; manual pending | Typecheck, lint, build, unit tests, and extension-host smoke tests pass. | 71 unit tests and 1 integration test passed on 2026-12-13. Desktop keyboard, screen reader, zoom, theme, and visual release checks remain. |
+| 7. Connector removal | Complete | No lines connect Markdown changes to commit messages. The right pane remains independent. | Bundle and source assertions reject connector markup and rendering code. |
+| 8. Minimal message pane | Complete | Each right-pane card contains only the author's name and full commit message. IDs, dates and metadata labels are absent. | Bundle assertions reject commit revision/date rendering in the webview card path. |
+| 9. Granular-change validation | Automated complete; manual pending | Plain paragraphs use inline word/character-level diffs; small comma, contraction and number edits mark only the changed phrase. | 76 unit tests and 1 extension-host test pass, including contractions, punctuation, numbers, line preservation and block fallbacks; desktop visual review remains manual. |
 
 Known limitations remain intentionally explicit: detached HEAD is unavailable,
 the current branch must remain unchanged while the preview is open, and a
 comment or GitHub workflow is not part of this preview screen.
+
+**2026-12-13 follow-up:** Markdown soft line breaks are now preserved as visible
+`<br>` breaks in both normal and compared paragraphs. Regression coverage checks
+LF and CRLF examples containing tracked-word changes across three source lines.
+
+The comparison is a direct diff only between the selected secondary and primary
+commits. Replacements within a paragraph use one position-aware multiline diff:
+unchanged lines remain neutral, and deleted text remains beside its original
+location instead of moving to the top. Whole blocks are marked only when the
+selected pair has no safely mergeable plain-text counterpart.
 
 ## Preview screen
 
@@ -38,6 +51,10 @@ The preview screen contains only these three areas:
 No GitHub comments, local commit controls, or any other content below the
 Markdown may appear on this screen. The right column is not a general comments
 or annotation area.
+
+Changed text is marked inline at its location. There are no visual lines
+connecting Markdown changes to the right column. The right pane contains only
+the author's name and full commit message.
 
 ## Intended user flow
 
@@ -99,6 +116,8 @@ validation, but none may weaken the same-current-branch constraint.
 4. Both selections are restricted to commits on the same current branch.
 5. GitHub comments, local commit controls, and below-Markdown sections are
    excluded from the preview screen.
+6. There are no connector lines between changed content and commit messages.
+7. Commit-message cards contain only the author's name and full message.
 
 ## Open questions and validation
 
@@ -124,5 +143,9 @@ validation, but none may weaken the same-current-branch constraint.
   modify the Markdown source.
 - The right-side column displays commit messages for the selected pair and no
   GitHub comments or unrelated content.
+- The right-side card contains only the committing author's name and the full
+  commit message; commit IDs, dates and metadata labels are absent.
+- Unchanged sentence content remains neutral; only changed phrases and
+  characters are colored or struck through at their original position.
 - Keyboard, focus, accessible labels, responsive layout, and non-color version
   distinctions are validated.

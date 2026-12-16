@@ -35,7 +35,9 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onCommand:mdCommits.openPreview"
+    "onCommand:mdCommits.openPreview",
+    "onCommand:mdCommits.createCommentAtSelection",
+    "onCommand:mdCommits.createCommentAtInsertion"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -48,6 +50,14 @@
       {
         "command": "mdCommits.openPreview",
         "title": "Markdown History Preview: Open Preview"
+      },
+      {
+        "command": "mdCommits.createCommentAtSelection",
+        "title": "Markdown Comments: Create at Selection"
+      },
+      {
+        "command": "mdCommits.createCommentAtInsertion",
+        "title": "Markdown Comments: Create at Cursor"
       }
     ]
   },

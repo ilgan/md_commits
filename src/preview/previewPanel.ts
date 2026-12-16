@@ -71,17 +71,39 @@ function createPanelHtml(
         <label for="secondary-select">Secondary commit</label>
         <select id="secondary-select"></select>
       </div>
+      <div class="commit-navigation-actions" aria-label="Commit navigation">
+        <button id="commit-previous" type="button">Previous commit</button>
+        <button id="commit-next" type="button">Next commit</button>
+      </div>
     </nav>
+    <div class="comments-toolbar">
+      <h2 id="comments-heading" class="screen-reader-only">Comments</h2>
+      <label for="comments-filter">Status</label>
+      <select id="comments-filter">
+        <option value="all">All</option>
+        <option value="active">Active</option>
+        <option value="resolved">Resolved</option>
+      </select>
+      <label for="comments-mode">Presentation</label>
+      <select id="comments-mode">
+        <option value="list">List</option>
+        <option value="contextual">Contextual</option>
+      </select>
+    </div>
+    <p id="comments-status" class="comments-status" role="status" aria-live="polite"></p>
     <p id="preview-status" class="preview-status" role="status" aria-live="polite">Loading current-branch commits…</p>
   </header>
   <main class="comparison-layout">
     <section id="content-error" class="error-state" role="alert" hidden></section>
     <section id="preview-panes" class="preview-panes" aria-label="Markdown revision comparison"></section>
     <aside class="comparison-sidebar" aria-labelledby="commit-messages-heading">
-      <h2 id="commit-messages-heading">Commit messages</h2>
+      <h2 id="commit-messages-heading" class="screen-reader-only">Commit messages</h2>
       <div id="commit-messages"></div>
     </aside>
   </main>
+  <section id="comments-panel" class="comments-panel" aria-labelledby="comments-heading" hidden>
+    <div id="comments-list"></div>
+  </section>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
@@ -137,10 +159,11 @@ export class PreviewPanel implements vscode.Disposable {
   private stateSequence = 0;
   private refreshGeneration = 0;
   private postingComment = false;
+  private readonly localCommentDecoration: vscode.TextEditorDecorationType;
 
   private constructor(
     private readonly extensionContext: vscode.ExtensionContext,
-    document: vscode.TextDocument,
+    private document: vscode.TextDocument,
     session: PreviewSessionController,
   ) {
     this.session = session;
@@ -154,6 +177,12 @@ export class PreviewPanel implements vscode.Disposable {
         localResourceRoots: [vscode.Uri.joinPath(extensionContext.extensionUri, 'dist')],
       },
     );
+    this.localCommentDecoration = vscode.window.createTextEditorDecorationType({
+      backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
+      isWholeLine: true,
+      overviewRulerColor: new vscode.ThemeColor('editorOverviewRuler.findMatchForeground'),
+      overviewRulerLane: vscode.OverviewRulerLane.Center,
+    });
     this.subscriptions.push(
       this.panel.webview.onDidReceiveMessage((message: unknown) => {
         void this.handleMessage(message).catch(() => this.report('The preview action failed safely.'));
@@ -196,13 +225,62 @@ export class PreviewPanel implements vscode.Disposable {
     }
     this.disposed = true;
     this.subscriptions.splice(0).forEach((subscription) => subscription.dispose());
+    this.localCommentDecoration.dispose();
     this.panel.dispose();
+  }
+
+  public createDraftAtSelection(editor: vscode.TextEditor): boolean {
+    const text = editor.document.getText();
+    const selection = editor.selection;
+    if (selection.isEmpty) {
+      const offset = editor.document.offsetAt(selection.active);
+      this.session.createLocalDraftAtInsertion(offset, text);
+    } else {
+      const start = editor.document.offsetAt(selection.start);
+      const end = editor.document.offsetAt(selection.end);
+      this.session.createLocalDraftAtSelection(start, end, text);
+    }
+    void this.refresh();
+    this.panel.reveal(vscode.ViewColumn.Beside);
+    return true;
+  }
+
+  public createDraftAtInsertion(editor: vscode.TextEditor): boolean {
+    const offset = editor.document.offsetAt(editor.selection.active);
+    this.session.createLocalDraftAtInsertion(offset, editor.document.getText());
+    void this.refresh();
+    this.panel.reveal(vscode.ViewColumn.Beside);
+    return true;
+  }
+
+  public goToLocalThread(threadId: string): boolean {
+    const thread = this.session.getLocalThread(threadId);
+    if (!thread || thread.anchor.state !== 'anchored') return false;
+    const editor = vscode.window.visibleTextEditors.find((candidate) =>
+      candidate.document.uri.toString() === this.session.documentUri);
+    if (!editor) return false;
+    const startLine = Math.max(0, (thread.anchor.startLine ?? 1) - 1);
+    const endLine = Math.max(startLine, (thread.anchor.endLine ?? thread.anchor.startLine ?? 1) - 1);
+    const startCharacter = thread.anchor.startCharacter ?? 0;
+    const endCharacter = thread.anchor.endCharacter ?? startCharacter;
+    const range = new vscode.Range(
+      new vscode.Position(startLine, startCharacter),
+      new vscode.Position(endLine, endCharacter),
+    );
+    editor.setDecorations(this.localCommentDecoration, [range]);
+    editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
+    void vscode.window.showTextDocument(editor.document, {
+      viewColumn: editor.viewColumn,
+      preserveFocus: true,
+    });
+    return true;
   }
 
   private updateDocument(
     document: vscode.TextDocument,
     session: PreviewSessionController,
   ): void {
+    this.document = document;
     this.session = session;
     this.context = {
       requestId: randomBytes(12).toString('hex'),
@@ -313,6 +391,55 @@ export class PreviewPanel implements vscode.Disposable {
         this.session.report('Loading commit comments and associated pull requests…');
         await this.refresh();
         await this.session.loadGitHubComments();
+        await this.refresh();
+        return;
+      case 'selectLocalThread':
+        this.session.selectLocalThread(message.threadId);
+        if (!this.goToLocalThread(message.threadId)) {
+          this.session.report('This comment is approximate or unanchored and cannot safely be highlighted.');
+        }
+        await this.refresh();
+        return;
+      case 'setLocalCommentFilter':
+        this.session.setLocalCommentFilter(message.filter);
+        await this.refresh();
+        return;
+      case 'setLocalCommentMode':
+        this.session.setLocalCommentMode(message.mode);
+        await this.refresh();
+        return;
+      case 'navigateLocalComment':
+        if (!this.session.navigateLocalComment(message.direction)) {
+          this.session.report('No source-anchored local comments are available.');
+        }
+        await this.refresh();
+        return;
+      case 'postLocalComment':
+        this.session.postLocalDraft(message.threadId, message.body);
+        await this.refresh();
+        return;
+      case 'replyLocalComment':
+        this.session.replyToLocalThread(message.threadId, message.body, message.inReplyToId);
+        await this.refresh();
+        return;
+      case 'editLocalComment':
+        this.session.editLocalComment(message.threadId, message.commentId, message.body);
+        await this.refresh();
+        return;
+      case 'deleteLocalComment':
+        this.session.deleteLocalComment(message.threadId, message.commentId);
+        await this.refresh();
+        return;
+      case 'cancelLocalDraft':
+        this.session.cancelLocalDraft(message.threadId);
+        await this.refresh();
+        return;
+      case 'resolveLocalThread':
+        this.session.resolveLocalThread(message.threadId);
+        await this.refresh();
+        return;
+      case 'reopenLocalThread':
+        this.session.reopenLocalThread(message.threadId);
         await this.refresh();
         return;
       case 'loadReviewComments':

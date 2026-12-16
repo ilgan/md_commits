@@ -8,7 +8,7 @@ interface MarkdownBlock {
   endLine: number;
 }
 
-const parser = new MarkdownIt({ html: false });
+const parser = new MarkdownIt({ html: false, breaks: true });
 const escape = parser.utils.escapeHtml;
 const maxInlineLength = 20_000;
 
@@ -42,7 +42,11 @@ function comparisonRow(html: string, primary?: MarkdownBlock): string {
 function marked(kind: 'primary' | 'secondary', text: string): string {
   const label = kind === 'primary' ? 'Primary only: ' : 'Secondary only, removed: ';
   const tag = kind === 'primary' ? 'ins' : 'del';
-  return `<${tag} class="comparison-${kind}"><span class="screen-reader-only">${label}</span>${escape(text)}</${tag}>`;
+  return `<${tag} class="comparison-${kind}"><span class="screen-reader-only">${label}</span>${escapeWithBreaks(text)}</${tag}>`;
+}
+
+function escapeWithBreaks(value: string): string {
+  return escape(value).replace(/\r\n|\r|\n/g, '<br>\n');
 }
 
 function changedBlock(
@@ -58,8 +62,22 @@ function renderStructuredPair(secondary: string, primary: string): string | unde
   if (secondary.length + primary.length > maxInlineLength) return undefined;
   const oldTokens = parser.parse(secondary, {});
   const newTokens = parser.parse(primary, {});
+  const oldInline = plainInline(oldTokens);
+  const newInline = plainInline(newTokens);
+  if (oldInline && newInline && oldInline.tag === newInline.tag) {
+    if (oldInline.content === newInline.content) return undefined;
+    const changes = diffWordsWithSpace(oldInline.content, newInline.content, {
+      timeout: 1000,
+      maxEditLength: 10_000,
+    });
+    if (!changes) throw new ComparisonRenderError('Inline comparison exceeded the computation limit.');
+    newInline.token.type = 'html_inline';
+    newInline.token.content = inlineChangeMarkup(changes);
+    return renderUnmappedTokens(newTokens);
+  }
   if (oldTokens.length !== newTokens.length) return undefined;
   const textPairs: Array<{ old: Token; current: Token }> = [];
+  const plainInlinePairs: Array<{ old: Token; current: Token }> = [];
   for (let index = 0; index < oldTokens.length; index++) {
     const old = oldTokens[index];
     const current = newTokens[index];
@@ -72,6 +90,11 @@ function renderStructuredPair(secondary: string, primary: string): string | unde
       continue;
     }
     if (!old.children || !current.children || old.children.length !== current.children.length) {
+      if (old.children?.every((child) => ['text', 'softbreak', 'hardbreak'].includes(child.type)) &&
+          current.children?.every((child) => ['text', 'softbreak', 'hardbreak'].includes(child.type))) {
+        plainInlinePairs.push({ old, current });
+        continue;
+      }
       return undefined;
     }
     for (let childIndex = 0; childIndex < old.children.length; childIndex++) {
@@ -82,6 +105,19 @@ function renderStructuredPair(secondary: string, primary: string): string | unde
       if (oldChild.type === 'text') textPairs.push({ old: oldChild, current: newChild });
     }
   }
+  if (plainInlinePairs.length > 0) {
+    for (const { old, current } of plainInlinePairs) {
+      const changes = diffWordsWithSpace(old.content, current.content, {
+        timeout: 1000,
+        maxEditLength: 10_000,
+      });
+      if (!changes) throw new ComparisonRenderError('Inline comparison exceeded the computation limit.');
+      current.type = 'html_inline';
+      current.content = inlineChangeMarkup(changes);
+    }
+    return renderUnmappedTokens(newTokens);
+  }
+
   if (!textPairs.some(({ old, current }) => old.content !== current.content)) return undefined;
   for (const { old, current } of textPairs) {
     if (old.content === current.content) continue;
@@ -91,9 +127,99 @@ function renderStructuredPair(secondary: string, primary: string): string | unde
     });
     if (!changes) throw new ComparisonRenderError('Inline comparison exceeded the computation limit.');
     current.type = 'html_inline';
-    current.content = changes.map((change) => change.removed
+    current.content = inlineChangeMarkup(changes);
+  }
+
+  function plainInline(tokens: Token[]): { tag: string; token: Token; content: string } | undefined {
+    if (tokens.length !== 3 || tokens[0].nesting !== 1 || tokens[2].nesting !== -1 ||
+        tokens[1].type !== 'inline' ||
+        !tokens[1].children?.every((child) =>
+          ['text', 'softbreak', 'hardbreak'].includes(child.type))) {
+      return undefined;
+    }
+    return {
+      tag: tokens[0].tag,
+      token: tokens[1],
+      content: tokens[1].content,
+    };
+  }
+
+  function inlineChangeMarkup(changes: ReturnType<typeof diffWordsWithSpace>): string {
+    for (let index = 1; index < (changes?.length ?? 0) - 2; index++) {
+      const previous = changes?.[index - 1];
+      const added = changes?.[index];
+      const separator = changes?.[index + 1];
+      const removed = changes?.[index + 2];
+      if (!added?.added || !/^['’]\p{L}+$/u.test(added.value) ||
+          previous?.added || previous?.removed ||
+          separator?.added || separator?.removed || !/^\s+$/.test(separator?.value ?? '') ||
+          !removed?.removed) {
+        continue;
+      }
+      const wordMatch = previous.value.match(/([^\s]+)(\s*)$/);
+      if (!wordMatch) continue;
+      const trailing = removed.value.match(/\s+$/)?.[0] ?? '';
+      const oldWords = removed.value.slice(0, removed.value.length - trailing.length);
+      return [
+        ...(changes?.slice(0, index - 1) ?? []).map(renderChange),
+        escapeWithBreaks(previous.value.slice(0, -wordMatch[0].length)),
+        marked('secondary', `${wordMatch[1]}${wordMatch[2]}${separator.value}${oldWords}`),
+        marked('primary', `${wordMatch[1]}${added.value}`),
+        escapeWithBreaks(trailing),
+        ...(changes?.slice(index + 3) ?? []).map(renderChange),
+      ].join('');
+    }
+    return refinedChangeMarkup(changes ?? []);
+  }
+
+  function renderChange(change: { added?: boolean; removed?: boolean; value: string }): string {
+    return change.removed
       ? marked('secondary', change.value)
-      : change.added ? marked('primary', change.value) : escape(change.value)).join('');
+      : change.added ? marked('primary', change.value) : escapeWithBreaks(change.value);
+  }
+
+  function refinedChangeMarkup(
+    changes: Array<{ added?: boolean; removed?: boolean; value: string }>,
+  ): string {
+    const parts: string[] = [];
+    for (let index = 0; index < changes.length; index++) {
+      const first = changes[index];
+      const second = changes[index + 1];
+      if (!second || (!first.removed && !first.added) ||
+          (first.removed && !second.added) || (first.added && !second.removed)) {
+        parts.push(renderChange(first));
+        continue;
+      }
+      const oldValue = first.removed ? first.value : second.value;
+      const newValue = first.added ? first.value : second.value;
+      if (/[\s\n\r]/.test(oldValue) || /[\s\n\r]/.test(newValue)) {
+        parts.push(marked('secondary', oldValue), marked('primary', newValue));
+        index++;
+        continue;
+      }
+      let prefix = 0;
+      while (prefix < oldValue.length && prefix < newValue.length &&
+          oldValue[prefix] === newValue[prefix]) prefix++;
+      let suffix = 0;
+      while (suffix < oldValue.length - prefix && suffix < newValue.length - prefix &&
+          oldValue[oldValue.length - 1 - suffix] === newValue[newValue.length - 1 - suffix]) {
+        suffix++;
+      }
+      const oldMiddle = oldValue.slice(prefix, oldValue.length - suffix);
+      const newMiddle = newValue.slice(prefix, newValue.length - suffix);
+      if (prefix > 0 && Math.max(oldMiddle.length, newMiddle.length) <= 2) {
+        parts.push(
+          escapeWithBreaks(oldValue.slice(0, prefix)),
+          marked('secondary', oldMiddle),
+          marked('primary', newMiddle),
+          escapeWithBreaks(oldValue.slice(oldValue.length - suffix)),
+        );
+      } else {
+        parts.push(marked('secondary', oldValue), marked('primary', newValue));
+      }
+      index++;
+    }
+    return parts.join('');
   }
   return renderUnmappedTokens(newTokens);
 }
